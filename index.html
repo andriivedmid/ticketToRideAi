@@ -3080,6 +3080,216 @@ function mctsAction(state, opts = {}) {
   return best ? actionToIndex(best.action) : null;
 }
 
+/* ---- src/ai/nn.js ---- */
+// Tiny inference runtime for models exported by train/train_nn.py.
+//
+// The exported JSON is deliberately plain arrays so it can be dropped next to
+// index.html and loaded without a bundler. The browser build currently plays
+// with the heuristic/MCTS bots; wiring a net in is two lines:
+//
+//   const model = modelFromJSON(await (await fetch("data/model.json")).text());
+//   const brain = nnEvaluator(model);
+//   mctsAction(state, { priors: brain.priors, evaluator: brain.value, iterations: 200 });
+
+
+
+
+function modelFromJSON(text) {
+  return typeof text === "string" ? JSON.parse(text) : text;
+}
+
+function linear(x, w, b) {
+  const out = new Float32Array(w.length);
+  for (let o = 0; o < w.length; o++) {
+    const row = w[o];
+    let sum = b ? b[o] : 0;
+    for (let i = 0; i < row.length; i++) sum += row[i] * x[i];
+    out[o] = sum;
+  }
+  return out;
+}
+
+function relu(v) {
+  for (let i = 0; i < v.length; i++) if (v[i] < 0) v[i] = 0;
+  return v;
+}
+
+function softmaxMasked(logits, mask) {
+  const out = new Float32Array(logits.length);
+  let max = -Infinity;
+  for (let i = 0; i < logits.length; i++) if (mask[i]) max = Math.max(max, logits[i]);
+  let sum = 0;
+  for (let i = 0; i < logits.length; i++) {
+    if (!mask[i]) continue;
+    out[i] = Math.exp(logits[i] - max);
+    sum += out[i];
+  }
+  if (sum > 0) for (let i = 0; i < logits.length; i++) out[i] /= sum;
+  return out;
+}
+
+/** Raw forward pass. Returns { logits, value, priors(null until masked) }. */
+function forward(model, obs) {
+  let x = obs;
+  for (const layer of model.layers) x = relu(linear(x, layer.w, layer.b));
+  const logits = linear(x, model.policy.w, model.policy.b);
+  const value = Math.tanh(linear(x, model.value.w, model.value.b)[0] ?? 0);
+  return { logits, value };
+}
+
+/** Returns { priors(state, player), value(state, player) } for mctsAction(). */
+function nnEvaluator(model) {
+  return {
+    priors(state, playerIdx) {
+      const { logits } = forward(model, encodeObservation(state, playerIdx));
+      const logits32 = logits.length === ACTION_COUNT ? logits : new Float32Array(ACTION_COUNT);
+      return softmaxMasked(logits32, actionMask(state));
+    },
+    value(state, playerIdx) {
+      return forward(model, encodeObservation(state, playerIdx)).value;
+    },
+  };
+}
+
+/* ---- src/ai/hard.js ---- */
+// Adapter that turns a trained policy/value model into a Hard-mode opponent.
+// The model supplies priors and leaf values; MCTS does the search.
+
+
+
+
+
+
+/**
+ * @param {object} model JSON exported by train.html / train_nn.py
+ * @param {{iterations?: number, maxRollout?: number}} [options]
+ * @returns {(state: object, rng?: () => number) => number}
+ */
+function createNeuralMcts(model, options = {}) {
+  if (!model || model.obsSize !== OBS_SIZE || model.actionCount !== ACTION_COUNT) {
+    throw new Error(
+      `model expects ${model?.obsSize ?? "?"} observations / ${model?.actionCount ?? "?"} actions; `
+      + `this build uses ${OBS_SIZE} / ${ACTION_COUNT}`,
+    );
+  }
+  const brain = nnEvaluator(model);
+  const iterations = options.iterations ?? 48;
+  const maxRollout = options.maxRollout ?? 24;
+
+  return (state, rng = Math.random) => mctsAction(state, {
+    iterations,
+    maxRollout,
+    rng,
+    priors: brain.priors,
+    evaluator: brain.value,
+  });
+}
+
+/* ---- src/train/model-store.js ---- */
+// Persistent "default model" storage for the browser trainer.
+//
+// IndexedDB is the primary store (models are a few megabytes); localStorage is
+// a fallback for browsers or contexts where IndexedDB is unavailable. The
+// stored record is { model: <trainer JSON>, meta: {...} }.
+
+const DB_NAME = "ttr-trainer";
+const DB_VERSION = 1;
+const STORE = "models";
+const KEY = "default";
+const LS_KEY = "ttr.trainer.default.v1";
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB is not available"));
+      return;
+    }
+    let request;
+    try {
+      request = indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
+    request.onblocked = () => reject(new Error("IndexedDB is blocked by another tab"));
+  });
+}
+
+async function withStore(mode, fn) {
+  const db = await openDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const store = tx.objectStore(STORE);
+      let result;
+      const req = fn(store);
+      if (req) {
+        req.onsuccess = () => { result = req.result; };
+        req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function loadDefaultModel() {
+  try {
+    const rec = await withStore("readonly", (store) => store.get(KEY));
+    if (rec?.model) return { model: rec.model, meta: rec.meta ?? {}, storage: "indexeddb" };
+  } catch {
+    // fall through to localStorage
+  }
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const rec = JSON.parse(raw);
+      if (rec?.model) return { model: rec.model, meta: rec.meta ?? {}, storage: "localstorage" };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function saveDefaultModel(model, meta) {
+  const record = { model, meta, savedAt: new Date().toISOString() };
+  try {
+    await withStore("readwrite", (store) => store.put(record, KEY));
+    return "indexeddb";
+  } catch {
+    // fall through to localStorage
+  }
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(record));
+    return "localstorage";
+  } catch {
+    throw new Error("Browser storage is full or unavailable — use Download model.json instead");
+  }
+}
+
+async function clearDefaultModel() {
+  try {
+    await withStore("readwrite", (store) => store.delete(KEY));
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(LS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 /* ---- src/ui/board.js ---- */
 // SVG board renderer. Pure string output: the caller swaps innerHTML, which
 // keeps the DOM small and makes each frame trivially cheap.
@@ -3263,6 +3473,8 @@ const BOARD_SIZE = { width: W, height: H };
 
 
 
+
+
 const AI_NAMES = ["Ada", "Bessemer", "Casey"];
 
 const CARD_HEX = {
@@ -3296,6 +3508,10 @@ let pickSel = new Set();
 let hintTimer = 0;
 let editorFormat = "scenario";
 let editorReveal = false;
+let neuralPolicy = null;
+let neuralInfo = null;
+let modelReady = null;
+let lastModelCheck = 0;
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -3324,6 +3540,98 @@ function hideOverlay() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Hard AI model                                                       */
+/* ------------------------------------------------------------------ */
+
+function updateAIHint() {
+  const hint = document.getElementById("aiHint");
+  const sub = document.getElementById("hardSkillSub");
+  if (sub) sub.textContent = neuralPolicy ? "neural" : "MCTS";
+  if (!hint) return;
+
+  if (!neuralPolicy) {
+    hint.textContent = "Hard AI uses MCTS with the heuristic evaluator — no default model loaded.";
+    return;
+  }
+  const meta = neuralInfo?.meta ?? {};
+  const bits = [`Hard AI uses the ${neuralInfo?.source === "bundled" ? "bundled" : "default"} model`];
+  if (neuralInfo?.hidden) bits.push(`${neuralInfo.hidden} hidden`);
+  if (meta.generation) bits.push(`gen ${meta.generation}`);
+  if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
+  hint.textContent = `${bits.join(" · ")}.`;
+}
+
+function applyNeuralModel(model, meta = {}, source = "default") {
+  const policy = createNeuralMcts(model, { iterations: 48, maxRollout: 24 });
+  neuralPolicy = policy;
+  neuralInfo = { meta, source, hidden: model.hidden };
+  updateAIHint();
+  return policy;
+}
+
+function clearNeuralModel() {
+  neuralPolicy = null;
+  neuralInfo = null;
+  updateAIHint();
+}
+
+async function refreshNeuralModel() {
+  try {
+    const saved = await loadDefaultModel();
+    if (saved?.model) {
+      try {
+        applyNeuralModel(saved.model, saved.meta ?? {}, saved.storage);
+        return true;
+      } catch (err) {
+        console.warn("Ignoring incompatible default model:", err.message);
+      }
+    }
+  } catch (err) {
+    console.warn("Could not read the default model:", err);
+  }
+
+  const bundled = globalThis.TTR_BUNDLED_DEFAULT_MODEL;
+  if (bundled) {
+    try {
+      applyNeuralModel(bundled, { bundled: true }, "bundled");
+      return true;
+    } catch (err) {
+      console.warn("Ignoring incompatible bundled model:", err.message);
+    }
+  }
+
+  clearNeuralModel();
+  return false;
+}
+
+let trainerWindow = null;
+let trainerPing = 0;
+
+function openTrainer() {
+  const win = window.open("./train.html", "ttr-trainer");
+  if (!win) return;
+  trainerWindow = win;
+  clearInterval(trainerPing);
+  const ping = () => {
+    if (!trainerWindow || trainerWindow.closed) {
+      clearInterval(trainerPing);
+      trainerPing = 0;
+      return;
+    }
+    try { trainerWindow.postMessage({ type: "ttr-game-hello" }, "*"); } catch { /* closed */ }
+  };
+  ping();
+  trainerPing = setInterval(ping, 2500);
+}
+
+function scheduleModelRefresh() {
+  const now = Date.now();
+  if (now - lastModelCheck < 2000) return;
+  lastModelCheck = now;
+  refreshNeuralModel().catch(() => {});
+}
+
+/* ------------------------------------------------------------------ */
 /* Setup screen                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -3343,7 +3651,7 @@ function showSetup() {
        powers the self-play training harness.</p>
 
     <button class="btn link" id="positionBtn" type="button">Set up a custom board / known information →</button>
-    <a class="btn link" href="./train.html" target="_blank" rel="noopener">Train a neural network on self-play →</a>
+    <button class="btn link" id="trainLink" type="button">Train a neural network on self-play →</button>
 
     <div class="field">
       <label>Ticket set</label>
@@ -3365,8 +3673,11 @@ function showSetup() {
       <div class="seg" data-group="skill">
         <button type="button" data-value="easy" class="${skill === "easy" ? "on" : ""}">Easy<small>noisy</small></button>
         <button type="button" data-value="normal" class="${skill === "normal" ? "on" : ""}">Normal<small>heuristic</small></button>
-        <button type="button" data-value="hard" class="${skill === "hard" ? "on" : ""}">Hard<small>MCTS</small></button>
+        <button type="button" data-value="hard" class="${skill === "hard" ? "on" : ""}">Hard<small id="hardSkillSub">MCTS</small></button>
       </div>
+      <p class="fine" id="aiHint"></p>
+      <button class="btn link" id="loadAiBtn" type="button">Load AI model file…</button>
+      <input id="aiFile" type="file" accept=".json,application/json" hidden />
     </div>
 
     <div class="field">
@@ -3400,6 +3711,25 @@ function showSetup() {
   el("startBtn").addEventListener("click", () => startGame(el("seedInput").value));
   el("demoBtn").addEventListener("click", () => startGame(el("seedInput").value, true));
   el("positionBtn").addEventListener("click", openStateEditor);
+  el("trainLink").addEventListener("click", openTrainer);
+  el("loadAiBtn").addEventListener("click", () => el("aiFile").click());
+  el("aiFile").addEventListener("change", async () => {
+    const input = el("aiFile");
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const model = JSON.parse(await file.text());
+      const meta = { source: file.name, hidden: model.hidden, savedAt: new Date().toISOString() };
+      applyNeuralModel(model, meta, "file");
+      try { await saveDefaultModel(model, meta); } catch { /* session-only is fine */ }
+      toast("AI model loaded — Hard mode will use it.");
+    } catch (err) {
+      toast(`Could not load model: ${err.message}`);
+    } finally {
+      input.value = "";
+    }
+  });
+  updateAIHint();
   el("seedInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") startGame(el("seedInput").value);
   });
@@ -3883,12 +4213,24 @@ function maybeAI() {
   renderTurn();
 
   const delay = autoplay ? 35 : 280 + Math.random() * 320;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (gen !== aiGeneration || !state || state.phase === "gameover") { busy = false; return; }
     let idx = null;
     try {
       if (settings.skill === "hard") {
-        idx = mctsAction(state, { iterations: 48, maxRollout: 26 });
+        if (modelReady) {
+          try { await modelReady; } catch { /* fall back to MCTS */ }
+        }
+        if (gen !== aiGeneration || !state || state.phase === "gameover") { busy = false; return; }
+        if (neuralPolicy) {
+          try {
+            idx = neuralPolicy(state, Math.random);
+          } catch (err) {
+            console.warn("Neural hard AI failed, using MCTS:", err);
+            idx = null;
+          }
+        }
+        if (idx == null) idx = mctsAction(state, { iterations: 48, maxRollout: 26 });
       }
       if (idx === null) {
         idx = heuristicAction(state, Math.random, settings.skill === "easy"
@@ -3948,6 +4290,27 @@ overlay.addEventListener("click", (e) => {
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && overlayMode === "results") hideOverlay();
 });
+
+window.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data?.type === "ttr-default-model" && data.model) {
+    try {
+      applyNeuralModel(data.model, data.meta ?? {}, "training tab");
+      toast("Hard AI updated from the training tab.");
+    } catch (err) {
+      console.warn("Ignored model from training tab:", err.message);
+    }
+  } else if (data?.type === "ttr-default-cleared") {
+    refreshNeuralModel().catch(() => {});
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) scheduleModelRefresh();
+});
+window.addEventListener("focus", scheduleModelRefresh);
+
+modelReady = refreshNeuralModel();
 
 // Boot: allow ?seed=... for reproducible games from the URL.
 const urlSeed = new URLSearchParams(location.search).get("seed");

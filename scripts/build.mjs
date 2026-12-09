@@ -22,6 +22,9 @@ const GAME_MODULES = [
   "src/engine/encode.js",
   "src/ai/heuristic.js",
   "src/ai/mcts.js",
+  "src/ai/nn.js",
+  "src/ai/hard.js",
+  "src/train/model-store.js",
   "src/ui/board.js",
   "src/ui/app.js",
 ];
@@ -102,28 +105,9 @@ async function bundleModules(modules) {
 
 const favicon = (emoji) => `<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>${emoji}</text></svg>" />`;
 
-/* ---- game ---- */
-const gameShell = await readFile(resolve(ROOT, "src/ui/shell.html"), "utf8");
-const gameCss = await readFile(resolve(ROOT, "src/ui/styles.css"), "utf8");
-const game = await bundleModules(GAME_MODULES);
-
-const built = gameShell
-  .replace("<!--HEAD-->", `${favicon("🚂")}\n  <style>\n${gameCss}\n  </style>`)
-  .replace("<!--SCRIPT-->", `<script>\n${game.js}\n  </script>`);
-
-const dev = gameShell
-  .replace("<!--HEAD-->", '<link rel="stylesheet" href="./src/ui/styles.css" />')
-  .replace("<!--SCRIPT-->", '<script type="module" src="./src/ui/app.js"></script>');
-
-/* ---- trainer ---- */
-const trainShell = await readFile(resolve(ROOT, "src/train/train-shell.html"), "utf8");
-const trainCss = await readFile(resolve(ROOT, "src/train/train.css"), "utf8");
-const train = await bundleModules(TRAIN_MODULES);
-const worker = await bundleModules(WORKER_MODULES);
-const workerSource = `globalThis.TTR_WORKER_SOURCE_B64 = "${Buffer.from(worker.js, "utf8").toString("base64")}";\n`;
-
 // Optional repository default. Save a downloaded model as models/default.json
-// and rebuild to ship it with train.html (used when browser storage is empty).
+// and rebuild to ship it with both index.html and train.html. In the game it is
+// the starting Hard opponent when browser storage has no saved default.
 let bundledDefault = "";
 try {
   const raw = await readFile(resolve(ROOT, "models/default.json"), "utf8");
@@ -136,6 +120,26 @@ try {
 } catch (err) {
   if (err.code !== "ENOENT") throw new Error(`models/default.json: ${err.message}`);
 }
+
+/* ---- game ---- */
+const gameShell = await readFile(resolve(ROOT, "src/ui/shell.html"), "utf8");
+const gameCss = await readFile(resolve(ROOT, "src/ui/styles.css"), "utf8");
+const game = await bundleModules(GAME_MODULES);
+
+const built = gameShell
+  .replace("<!--HEAD-->", `${favicon("🚂")}\n  <style>\n${gameCss}\n  </style>`)
+  .replace("<!--SCRIPT-->", `<script>\n${bundledDefault}${game.js}\n  </script>`);
+
+const dev = gameShell
+  .replace("<!--HEAD-->", '<link rel="stylesheet" href="./src/ui/styles.css" />')
+  .replace("<!--SCRIPT-->", '<script type="module" src="./src/ui/app.js"></script>');
+
+/* ---- trainer ---- */
+const trainShell = await readFile(resolve(ROOT, "src/train/train-shell.html"), "utf8");
+const trainCss = await readFile(resolve(ROOT, "src/train/train.css"), "utf8");
+const train = await bundleModules(TRAIN_MODULES);
+const worker = await bundleModules(WORKER_MODULES);
+const workerSource = `globalThis.TTR_WORKER_SOURCE_B64 = "${Buffer.from(worker.js, "utf8").toString("base64")}";\n`;
 
 const trainHtml = trainShell
   .replace("<!--HEAD-->", `${favicon("🧠")}\n  <style>\n${trainCss}\n  </style>`)

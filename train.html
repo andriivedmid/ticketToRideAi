@@ -3506,6 +3506,26 @@ async function initDefault() {
   updateDefaultNote();
 }
 
+let gameWindow = null;
+
+// The game pings this page after opening it. Storing event.source gives us a
+// reliable return channel even when the browser strips window.opener.
+window.addEventListener("message", (event) => {
+  if (event.data?.type === "ttr-game-hello" && event.source) {
+    gameWindow = event.source;
+    try { event.source.postMessage({ type: "ttr-game-hello-ack" }, "*"); } catch { /* ignore */ }
+  }
+});
+
+function notifyOpener(message) {
+  const target = gameWindow ?? window.opener;
+  try {
+    if (target && !target.closed) target.postMessage(message, "*");
+  } catch {
+    // window may have closed; storage/bundled fallback remains
+  }
+}
+
 async function makeDefault() {
   if (!lastModel) return;
   const meta = {
@@ -3521,6 +3541,7 @@ async function makeDefault() {
     savedDefault = { model: lastModel, meta, storage };
     adoptDefaultHidden(lastModel.hidden);
     updateDefaultNote();
+    notifyOpener({ type: "ttr-default-model", model: lastModel, meta });
     logLine(`Saved as the default model (${storage}). Future runs start from it.`);
     setPhase("Default model saved");
   } catch (err) {
@@ -3541,6 +3562,7 @@ async function forgetDefault() {
     $("cfgHidden").disabled = false;
     logLine("Cleared the saved default. New runs start from random weights.");
   }
+  notifyOpener({ type: "ttr-default-cleared" });
   updateDefaultNote();
 }
 
@@ -3914,6 +3936,7 @@ $("modelFile").addEventListener("change", async () => {
     savedDefault = { model, meta, storage };
     adoptDefaultHidden(model.hidden);
     updateDefaultNote();
+    notifyOpener({ type: "ttr-default-model", model, meta });
     logLine(`Loaded ${file.name} as the default (${storage}).`);
     setPhase("Default model loaded");
   } catch (err) {

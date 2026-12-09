@@ -13,6 +13,8 @@ import { informationState, scenarioFromState, stateFromJSON, stateFromScenario, 
 import { boardSvg } from "./board.js";
 import { heuristicAction } from "../ai/heuristic.js";
 import { mctsAction } from "../ai/mcts.js";
+import { createNeuralMcts } from "../ai/hard.js";
+import { loadDefaultModel, saveDefaultModel } from "../train/model-store.js";
 
 const AI_NAMES = ["Ada", "Bessemer", "Casey"];
 
@@ -47,6 +49,10 @@ let pickSel = new Set();
 let hintTimer = 0;
 let editorFormat = "scenario";
 let editorReveal = false;
+let neuralPolicy = null;
+let neuralInfo = null;
+let modelReady = null;
+let lastModelCheck = 0;
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -75,6 +81,98 @@ function hideOverlay() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Hard AI model                                                       */
+/* ------------------------------------------------------------------ */
+
+function updateAIHint() {
+  const hint = document.getElementById("aiHint");
+  const sub = document.getElementById("hardSkillSub");
+  if (sub) sub.textContent = neuralPolicy ? "neural" : "MCTS";
+  if (!hint) return;
+
+  if (!neuralPolicy) {
+    hint.textContent = "Hard AI uses MCTS with the heuristic evaluator — no default model loaded.";
+    return;
+  }
+  const meta = neuralInfo?.meta ?? {};
+  const bits = [`Hard AI uses the ${neuralInfo?.source === "bundled" ? "bundled" : "default"} model`];
+  if (neuralInfo?.hidden) bits.push(`${neuralInfo.hidden} hidden`);
+  if (meta.generation) bits.push(`gen ${meta.generation}`);
+  if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
+  hint.textContent = `${bits.join(" · ")}.`;
+}
+
+function applyNeuralModel(model, meta = {}, source = "default") {
+  const policy = createNeuralMcts(model, { iterations: 48, maxRollout: 24 });
+  neuralPolicy = policy;
+  neuralInfo = { meta, source, hidden: model.hidden };
+  updateAIHint();
+  return policy;
+}
+
+function clearNeuralModel() {
+  neuralPolicy = null;
+  neuralInfo = null;
+  updateAIHint();
+}
+
+async function refreshNeuralModel() {
+  try {
+    const saved = await loadDefaultModel();
+    if (saved?.model) {
+      try {
+        applyNeuralModel(saved.model, saved.meta ?? {}, saved.storage);
+        return true;
+      } catch (err) {
+        console.warn("Ignoring incompatible default model:", err.message);
+      }
+    }
+  } catch (err) {
+    console.warn("Could not read the default model:", err);
+  }
+
+  const bundled = globalThis.TTR_BUNDLED_DEFAULT_MODEL;
+  if (bundled) {
+    try {
+      applyNeuralModel(bundled, { bundled: true }, "bundled");
+      return true;
+    } catch (err) {
+      console.warn("Ignoring incompatible bundled model:", err.message);
+    }
+  }
+
+  clearNeuralModel();
+  return false;
+}
+
+let trainerWindow = null;
+let trainerPing = 0;
+
+function openTrainer() {
+  const win = window.open("./train.html", "ttr-trainer");
+  if (!win) return;
+  trainerWindow = win;
+  clearInterval(trainerPing);
+  const ping = () => {
+    if (!trainerWindow || trainerWindow.closed) {
+      clearInterval(trainerPing);
+      trainerPing = 0;
+      return;
+    }
+    try { trainerWindow.postMessage({ type: "ttr-game-hello" }, "*"); } catch { /* closed */ }
+  };
+  ping();
+  trainerPing = setInterval(ping, 2500);
+}
+
+function scheduleModelRefresh() {
+  const now = Date.now();
+  if (now - lastModelCheck < 2000) return;
+  lastModelCheck = now;
+  refreshNeuralModel().catch(() => {});
+}
+
+/* ------------------------------------------------------------------ */
 /* Setup screen                                                        */
 /* ------------------------------------------------------------------ */
 
@@ -94,7 +192,7 @@ function showSetup() {
        powers the self-play training harness.</p>
 
     <button class="btn link" id="positionBtn" type="button">Set up a custom board / known information →</button>
-    <a class="btn link" href="./train.html" target="_blank" rel="noopener">Train a neural network on self-play →</a>
+    <button class="btn link" id="trainLink" type="button">Train a neural network on self-play →</button>
 
     <div class="field">
       <label>Ticket set</label>
@@ -116,8 +214,11 @@ function showSetup() {
       <div class="seg" data-group="skill">
         <button type="button" data-value="easy" class="${skill === "easy" ? "on" : ""}">Easy<small>noisy</small></button>
         <button type="button" data-value="normal" class="${skill === "normal" ? "on" : ""}">Normal<small>heuristic</small></button>
-        <button type="button" data-value="hard" class="${skill === "hard" ? "on" : ""}">Hard<small>MCTS</small></button>
+        <button type="button" data-value="hard" class="${skill === "hard" ? "on" : ""}">Hard<small id="hardSkillSub">MCTS</small></button>
       </div>
+      <p class="fine" id="aiHint"></p>
+      <button class="btn link" id="loadAiBtn" type="button">Load AI model file…</button>
+      <input id="aiFile" type="file" accept=".json,application/json" hidden />
     </div>
 
     <div class="field">
@@ -151,6 +252,25 @@ function showSetup() {
   el("startBtn").addEventListener("click", () => startGame(el("seedInput").value));
   el("demoBtn").addEventListener("click", () => startGame(el("seedInput").value, true));
   el("positionBtn").addEventListener("click", openStateEditor);
+  el("trainLink").addEventListener("click", openTrainer);
+  el("loadAiBtn").addEventListener("click", () => el("aiFile").click());
+  el("aiFile").addEventListener("change", async () => {
+    const input = el("aiFile");
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const model = JSON.parse(await file.text());
+      const meta = { source: file.name, hidden: model.hidden, savedAt: new Date().toISOString() };
+      applyNeuralModel(model, meta, "file");
+      try { await saveDefaultModel(model, meta); } catch { /* session-only is fine */ }
+      toast("AI model loaded — Hard mode will use it.");
+    } catch (err) {
+      toast(`Could not load model: ${err.message}`);
+    } finally {
+      input.value = "";
+    }
+  });
+  updateAIHint();
   el("seedInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") startGame(el("seedInput").value);
   });
@@ -634,12 +754,24 @@ function maybeAI() {
   renderTurn();
 
   const delay = autoplay ? 35 : 280 + Math.random() * 320;
-  setTimeout(() => {
+  setTimeout(async () => {
     if (gen !== aiGeneration || !state || state.phase === "gameover") { busy = false; return; }
     let idx = null;
     try {
       if (settings.skill === "hard") {
-        idx = mctsAction(state, { iterations: 48, maxRollout: 26 });
+        if (modelReady) {
+          try { await modelReady; } catch { /* fall back to MCTS */ }
+        }
+        if (gen !== aiGeneration || !state || state.phase === "gameover") { busy = false; return; }
+        if (neuralPolicy) {
+          try {
+            idx = neuralPolicy(state, Math.random);
+          } catch (err) {
+            console.warn("Neural hard AI failed, using MCTS:", err);
+            idx = null;
+          }
+        }
+        if (idx == null) idx = mctsAction(state, { iterations: 48, maxRollout: 26 });
       }
       if (idx === null) {
         idx = heuristicAction(state, Math.random, settings.skill === "easy"
@@ -699,6 +831,27 @@ overlay.addEventListener("click", (e) => {
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && overlayMode === "results") hideOverlay();
 });
+
+window.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data?.type === "ttr-default-model" && data.model) {
+    try {
+      applyNeuralModel(data.model, data.meta ?? {}, "training tab");
+      toast("Hard AI updated from the training tab.");
+    } catch (err) {
+      console.warn("Ignored model from training tab:", err.message);
+    }
+  } else if (data?.type === "ttr-default-cleared") {
+    refreshNeuralModel().catch(() => {});
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) scheduleModelRefresh();
+});
+window.addEventListener("focus", scheduleModelRefresh);
+
+modelReady = refreshNeuralModel();
 
 // Boot: allow ?seed=... for reproducible games from the URL.
 const urlSeed = new URLSearchParams(location.search).get("seed");
