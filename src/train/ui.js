@@ -273,6 +273,18 @@ function updateStats({ gen, samples, lossP, lossV, accuracy, winRate }) {
 /* Chart                                                               */
 /* ------------------------------------------------------------------ */
 
+function niceLossMax(value) {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const step = value <= 1 ? 0.25 : value <= 2 ? 0.5 : value <= 5 ? 1 : 2;
+  return Math.ceil(value / step) * step;
+}
+
+function formatLoss(value) {
+  if (value === 0) return "0";
+  if (value >= 1) return value.toFixed(1).replace(/\.0$/, "");
+  return value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
 function chartLabelStride(count, plotWidth) {
   if (count <= 1) return 1;
   const maxLabels = Math.max(2, Math.floor(plotWidth / 72));
@@ -288,18 +300,19 @@ function drawChart() {
   const W = canvas.width;
   const H = canvas.height;
   const padL = 50;
-  const padR = 20;
-  const padT = 16;
+  const padR = 54;
+  const padT = 24;
   const padB = 30;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
+
+  const lossMax = niceLossMax(Math.max(1, ...history.map((h) => h.lossP)));
 
   ctx.clearRect(0, 0, W, H);
 
   ctx.strokeStyle = "rgba(255,255,255,.07)";
   ctx.lineWidth = 1;
   ctx.font = "11px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.textAlign = "right";
   ctx.fillStyle = "rgba(152,161,178,.75)";
   for (let i = 0; i <= 4; i++) {
     const y = padT + (plotH * i) / 4;
@@ -307,8 +320,19 @@ function drawChart() {
     ctx.moveTo(padL, y);
     ctx.lineTo(padL + plotW, y);
     ctx.stroke();
+
+    ctx.textAlign = "right";
     ctx.fillText(`${100 - i * 25}%`, padL - 8, y + 4);
+
+    ctx.textAlign = "left";
+    ctx.fillText(formatLoss((lossMax * (4 - i)) / 4), padL + plotW + 8, y + 4);
   }
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(152,161,178,.55)";
+  ctx.fillText("win %", padL, 13);
+  ctx.textAlign = "left";
+  ctx.fillText("loss", padL + plotW + 8, 13);
 
   if (!history.length) {
     ctx.fillStyle = "rgba(152,161,178,.7)";
@@ -318,10 +342,9 @@ function drawChart() {
   }
 
   const n = history.length;
-  const maxLoss = Math.max(1, ...history.map((h) => h.lossP));
   const xFor = (i) => (n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1));
   const yWin = (v) => padT + plotH * (1 - Math.max(0, Math.min(1, v)));
-  const yLoss = (v) => padT + plotH * (1 - Math.max(0, Math.min(1, v / maxLoss)));
+  const yLoss = (v) => padT + plotH * (1 - Math.max(0, Math.min(1, v / lossMax)));
 
   // policy loss
   ctx.strokeStyle = "#e7b44c";
@@ -369,9 +392,6 @@ function drawChart() {
     lastLabel = i;
   });
 
-  ctx.textAlign = "left";
-  ctx.fillStyle = "rgba(231,180,76,.75)";
-  ctx.fillText(`loss scale 0–${maxLoss.toFixed(1)}`, padL, padT - 4);
 }
 
 /* ------------------------------------------------------------------ */
