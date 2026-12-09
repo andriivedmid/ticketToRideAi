@@ -218,6 +218,48 @@ export class TinyNet {
     };
   }
 
+  static fromJSON(json) {
+    if (!json || json.format !== "ttr-policy-value-mlp-v1") {
+      throw new Error("Not a Ticket to Ride policy/value model");
+    }
+    const { obsSize, actionCount, hidden } = json;
+    if (!Number.isInteger(obsSize) || !Number.isInteger(actionCount) || !Number.isInteger(hidden)) {
+      throw new Error("Model is missing its tensor dimensions");
+    }
+    if (!json.layers || json.layers.length !== 1) {
+      throw new Error("This runtime expects a one-hidden-layer model");
+    }
+
+    const net = new TinyNet(obsSize, actionCount, hidden, 1);
+    const fill = (dest, rows, rowCount, colCount) => {
+      if (!Array.isArray(rows) || rows.length !== rowCount) {
+        throw new Error("Model tensor has the wrong number of rows");
+      }
+      let k = 0;
+      for (const row of rows) {
+        if (Array.isArray(row)) {
+          if (colCount === 1 && row.length !== colCount) {
+            throw new Error("Model bias has the wrong shape");
+          }
+          if (row.length !== colCount) throw new Error("Model weight row has the wrong length");
+          for (const v of row) dest[k++] = v;
+        } else {
+          if (colCount !== 1) throw new Error("Model matrix has the wrong rank");
+          dest[k++] = row;
+        }
+      }
+      if (k !== dest.length) throw new Error("Model tensor has the wrong size");
+    };
+
+    fill(net.W1, json.layers[0].w, hidden, obsSize);
+    fill(net.b1, json.layers[0].b, hidden, 1);
+    fill(net.Wp, json.policy?.w, actionCount, hidden);
+    fill(net.bp, json.policy?.b, actionCount, 1);
+    fill(net.Wv, json.value?.w, 1, hidden);
+    fill(net.bv, json.value?.b, 1, 1);
+    return net;
+  }
+
   clone() {
     const copy = new TinyNet(this.obsSize, this.actionCount, this.hidden, 1);
     this.params.forEach((p, i) => copy.params[i].set(p));

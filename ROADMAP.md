@@ -52,6 +52,7 @@ Last updated after the browser self-play trainer.
 - [x] Determinization API ready for imperfect-information search
 - [x] In-browser MLP (manual backprop + Adam) with masked policy/value heads
 - [x] Standalone `train.html`: self-play, DAgger expert labels, live curves, pause/stop, model download
+- [x] Persistent default model: browser storage, file import, and optional bundled `models/default.json`
 
 ### Tooling / quality
 - [x] Single-file bundler with duplicate-symbol detection

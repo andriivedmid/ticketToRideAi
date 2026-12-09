@@ -144,6 +144,36 @@ input:disabled, select:disabled { opacity: 0.5; }
 .btn.gold:hover:not(:disabled) { background: linear-gradient(160deg, #f6d084, #d79d36); }
 .btn.wide { width: 100%; margin-top: 9px; }
 
+.model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}
+.model-actions .btn { flex: 1; min-width: 92px; }
+
+.default-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--faint);
+  min-height: 16px;
+}
+.default-note .btn.link {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.default-note .btn.link:hover { color: var(--gold); background: none; }
+
 .actions {
   display: flex;
   gap: 8px;

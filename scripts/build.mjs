@@ -35,6 +35,7 @@ const TRAIN_MODULES = [
   "src/ai/heuristic.js",
   "src/train/mlp.js",
   "src/train/selfplay-core.js",
+  "src/train/model-store.js",
   "src/train/trainer.js",
   "src/train/ui.js",
 ];
@@ -104,9 +105,24 @@ const trainShell = await readFile(resolve(ROOT, "src/train/train-shell.html"), "
 const trainCss = await readFile(resolve(ROOT, "src/train/train.css"), "utf8");
 const train = await bundleModules(TRAIN_MODULES);
 
+// Optional repository default. Save a downloaded model as models/default.json
+// and rebuild to ship it with train.html (used when browser storage is empty).
+let bundledDefault = "";
+try {
+  const raw = await readFile(resolve(ROOT, "models/default.json"), "utf8");
+  const parsed = JSON.parse(raw);
+  if (parsed?.format !== "ttr-policy-value-mlp-v1") {
+    throw new Error("missing format: ttr-policy-value-mlp-v1");
+  }
+  bundledDefault = `/* bundled models/default.json */\nglobalThis.TTR_BUNDLED_DEFAULT_MODEL = ${raw};\n`;
+  console.log(`bundled models/default.json (${(Buffer.byteLength(raw) / 1024).toFixed(1)} KB)`);
+} catch (err) {
+  if (err.code !== "ENOENT") throw new Error(`models/default.json: ${err.message}`);
+}
+
 const trainHtml = trainShell
   .replace("<!--HEAD-->", `${favicon("🧠")}\n  <style>\n${trainCss}\n  </style>`)
-  .replace("<!--SCRIPT-->", `<script>\n${train.js}\n  </script>`);
+  .replace("<!--SCRIPT-->", `<script>\n${bundledDefault}${train.js}\n  </script>`);
 
 await writeFile(resolve(ROOT, "index.html"), built);
 await writeFile(resolve(ROOT, "dev.html"), dev);

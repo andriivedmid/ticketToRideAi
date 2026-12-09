@@ -84,3 +84,27 @@ test("a state with no legal actions auto-ends the turn instead of hanging", () =
   assert.notEqual(s.current, before);
   assert.equal(s.phase, "main");
 });
+
+test("a trainer can start from a saved default model", () => {
+  const source = new TinyNet(OBS_SIZE, ACTION_COUNT, 16, 41);
+  const model = source.toJSON();
+  const trainer = new SelfPlayTrainer({
+    initialModel: model,
+    hidden: 999,
+    gamesPerGen: 1,
+    generations: 1,
+    epochs: 1,
+    evalGames: 2,
+    seed: 9,
+  }, {});
+
+  assert.equal(trainer.net.hidden, 16);
+  assert.equal(trainer.config.hidden, 16);
+
+  const obs = new Float32Array(OBS_SIZE);
+  const mask = new Uint8Array(ACTION_COUNT);
+  mask[0] = 1;
+  const a = source.forward(obs, mask);
+  const b = trainer.net.forward(obs, mask);
+  assert.ok(Math.abs(a - b) < 1e-4, "loaded weights should match the saved model");
+});

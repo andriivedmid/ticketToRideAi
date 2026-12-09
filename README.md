@@ -194,7 +194,24 @@ deep ~5–8 min), then press *Start training*. Everything happens in the page:
   by `src/ai/nn.js`.
 
 The browser trainer uses `src/train/mlp.js` (forward/backward/Adam),
-`selfplay-core.js` (games, rewards, evaluation) and `trainer.js` (the loop).
+`selfplay-core.js` (games, rewards, evaluation), `trainer.js` (the loop) and
+`model-store.js` (default model persistence).
+
+#### Where the new model goes
+
+- **Make default** stores the current best model in the browser (IndexedDB,
+  localStorage fallback). Future runs — including after a reload — start from
+  it, and the hidden-size selector locks to that model.
+- **Use file…** loads a downloaded `model.json` and saves it the same way.
+- For a portable, repo-wide default, save the model as `models/default.json`
+  and run `npm run build`. It is embedded into `train.html` and used whenever
+  the browser has no saved default.
+- **Forget** clears the browser-saved default and falls back to the bundled
+  model (or random weights if none).
+
+So: no manual file placement is needed for the button; browser storage is
+automatic. Use `models/default.json` only if you want the starting model to
+ship with the page for everyone.
 
 ### Self-play data
 
@@ -285,8 +302,10 @@ src/train/
   mlp.js                MLP with manual backprop + Adam, JSON export
   selfplay-core.js      game collection, rewards, seat evaluation
   trainer.js            async generation/training/evaluation loop
+  model-store.js        IndexedDB/localStorage default-model persistence
   ui.js                 browser trainer controller
 src/ui/                 board renderer, controller, styles, shell
+models/README.md        how to ship models/default.json
 src/train/selfplay.mjs  gzipped self-play dataset generator (CLI)
 train/train_nn.py       PyTorch trainer + JSON exporter
 tests/                   engine, variant and scenario/determinization tests

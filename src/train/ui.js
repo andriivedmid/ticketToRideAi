@@ -1,7 +1,11 @@
 // Controller for the standalone self-play training page.
 
 import { VARIANTS, VARIANT_ORDER } from "../engine/tickets.js";
+import { ACTION_COUNT } from "../engine/game.js";
+import { OBS_SIZE } from "../engine/encode.js";
 import { SelfPlayTrainer } from "./trainer.js";
+import { TinyNet } from "./mlp.js";
+import { clearDefaultModel, loadDefaultModel, saveDefaultModel } from "./model-store.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,6 +23,8 @@ let lastBest = null;
 let lastConfig = null;
 let startedAt = 0;
 let timer = null;
+let savedDefault = null;
+let defaultReady = null;
 
 function fmtTime(ms) {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -44,6 +50,106 @@ function logLine(text, isError = false) {
   }
   if (pre.textContent.length > 40000) pre.textContent = pre.textContent.slice(-30000);
   pre.scrollTop = pre.scrollHeight;
+}
+
+function adoptDefaultHidden(hidden) {
+  const select = $("cfgHidden");
+  if (![...select.options].some((opt) => Number(opt.value) === hidden)) {
+    select.add(new Option(String(hidden), String(hidden)));
+  }
+  select.value = String(hidden);
+  select.disabled = true;
+}
+
+function bundledDefault() {
+  const model = globalThis.TTR_BUNDLED_DEFAULT_MODEL;
+  if (!model) return null;
+  if (model.obsSize !== OBS_SIZE || model.actionCount !== ACTION_COUNT) return null;
+  return model;
+}
+
+function updateDefaultNote() {
+  const note = $("defaultNote");
+  const forget = $("forgetDefault");
+  if (!savedDefault) {
+    note.textContent = "Starting weights: random";
+    forget.hidden = true;
+    return;
+  }
+  const meta = savedDefault.meta ?? {};
+  const kind = savedDefault.storage === "bundled" ? "bundled default" : "saved default";
+  const bits = [kind, `${savedDefault.model.hidden} hidden`];
+  if (meta.generation) bits.push(`gen ${meta.generation}`);
+  if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
+  if (meta.variant) bits.push(VARIANTS[meta.variant]?.name ?? meta.variant);
+  note.textContent = `Starting weights: ${bits.join(" · ")}`;
+  forget.hidden = false;
+}
+
+async function initDefault() {
+  try {
+    const saved = await loadDefaultModel();
+    if (saved?.model) {
+      if (saved.model.obsSize !== OBS_SIZE || saved.model.actionCount !== ACTION_COUNT) {
+        logLine("Saved default uses an incompatible model format; ignoring it.", true);
+      } else {
+        savedDefault = saved;
+        adoptDefaultHidden(saved.model.hidden);
+        const meta = saved.meta ?? {};
+        logLine(`Found saved default (${saved.storage}${meta.generation ? `, gen ${meta.generation}` : ""}). New runs start from it.`);
+        updateDefaultNote();
+        return;
+      }
+    }
+  } catch (err) {
+    logLine(`Could not read the saved default: ${err.message}`, true);
+  }
+
+  const bundled = bundledDefault();
+  if (bundled) {
+    savedDefault = { model: bundled, meta: { bundled: true }, storage: "bundled" };
+    adoptDefaultHidden(bundled.hidden);
+    logLine("Using the bundled default model from models/default.json.");
+  }
+  updateDefaultNote();
+}
+
+async function makeDefault() {
+  if (!lastModel) return;
+  const meta = {
+    generation: lastBest?.generation ?? null,
+    winRate: lastBest?.winRate ?? null,
+    lossP: lastBest?.lossP ?? null,
+    variant: lastConfig?.variant ?? null,
+    hidden: lastModel.hidden,
+    savedAt: new Date().toISOString(),
+  };
+  try {
+    const storage = await saveDefaultModel(lastModel, meta);
+    savedDefault = { model: lastModel, meta, storage };
+    adoptDefaultHidden(lastModel.hidden);
+    updateDefaultNote();
+    logLine(`Saved as the default model (${storage}). Future runs start from it.`);
+    setPhase("Default model saved");
+  } catch (err) {
+    logLine(`Could not save the default: ${err.message}`, true);
+    setPhase("Could not save default — see log");
+  }
+}
+
+async function forgetDefault() {
+  await clearDefaultModel();
+  savedDefault = null;
+  const bundled = bundledDefault();
+  if (bundled) {
+    savedDefault = { model: bundled, meta: { bundled: true }, storage: "bundled" };
+    adoptDefaultHidden(bundled.hidden);
+    logLine("Cleared the saved default; using the bundled default.");
+  } else {
+    $("cfgHidden").disabled = false;
+    logLine("Cleared the saved default. New runs start from random weights.");
+  }
+  updateDefaultNote();
 }
 
 function setBar(id, fraction) {
@@ -101,11 +207,13 @@ function setRunningUI(isRunning) {
   $("pauseBtn").disabled = !isRunning;
   $("stopBtn").disabled = !isRunning;
   $("downloadBtn").disabled = isRunning || !lastModel;
+  $("defaultBtn").disabled = isRunning || !lastModel;
   $("pauseBtn").textContent = "Pause";
   document.querySelectorAll(".setup input, .setup select").forEach((node) => {
     if (node.id !== "cfgPreset") node.disabled = isRunning;
   });
   $("cfgPreset").disabled = isRunning;
+  if (savedDefault) $("cfgHidden").disabled = true;
 }
 
 function updateStats({ gen, samples, lossP, lossV, accuracy, winRate }) {
@@ -211,7 +319,13 @@ function drawChart() {
 
 async function start() {
   if (running) return;
+  await defaultReady;
   const config = readConfig();
+  if (savedDefault) {
+    config.initialModel = savedDefault.model;
+    config.hidden = savedDefault.model.hidden;
+    adoptDefaultHidden(config.hidden);
+  }
   lastConfig = config;
   history = [];
   lastModel = null;
@@ -231,6 +345,9 @@ async function start() {
   setPhase("Starting…");
 
   logLine(`Training ${VARIANTS[config.variant].name} · ${config.players} players · ${config.gamesPerGen} games/gen`);
+  logLine(config.initialModel
+    ? `Starting weights: ${savedDefault?.storage === "bundled" ? "bundled" : "saved"} default (hidden ${config.initialModel.hidden}${savedDefault?.meta?.generation ? `, gen ${savedDefault.meta.generation}` : ""}).`
+    : "Starting weights: random initialization.");
   logLine(`Net ${config.hidden} hidden units · ${config.epochs} epochs · lr ${config.lr}`);
   logLine(`Seat evaluation against the heuristic with ε=${config.evalEpsilon}`);
 
@@ -238,7 +355,8 @@ async function start() {
     $("elapsed").textContent = fmtTime(Date.now() - startedAt);
   }, 500);
 
-  trainer = new SelfPlayTrainer(config, {
+  try {
+    trainer = new SelfPlayTrainer(config, {
     onStatus: (text) => setPhase(text),
     onLog: (text) => logLine(text),
 
@@ -291,7 +409,15 @@ async function start() {
       logLine(`Error: ${err.message}`, true);
       setPhase("Error — see log");
     },
-  });
+    });
+  } catch (err) {
+    running = false;
+    if (timer) { clearInterval(timer); timer = null; }
+    setRunningUI(false);
+    logLine(`Error: ${err.message}`, true);
+    setPhase("Error — see log");
+    return;
+  }
 
   await trainer.run();
   running = false;
@@ -339,6 +465,41 @@ $("stopBtn").addEventListener("click", () => {
   trainer.stop();
 });
 
+$("defaultBtn").addEventListener("click", () => { makeDefault(); });
+$("forgetDefault").addEventListener("click", () => { forgetDefault(); });
+
+$("importBtn").addEventListener("click", () => $("modelFile").click());
+$("modelFile").addEventListener("change", async () => {
+  const input = $("modelFile");
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const model = JSON.parse(text);
+    TinyNet.fromJSON(model); // validate shape before storing
+    if (model.obsSize !== OBS_SIZE || model.actionCount !== ACTION_COUNT) {
+      throw new Error(`model expects ${model.obsSize} observations / ${model.actionCount} actions`);
+    }
+    const meta = {
+      source: file.name,
+      hidden: model.hidden,
+      variant: savedDefault?.meta?.variant ?? null,
+      savedAt: new Date().toISOString(),
+    };
+    const storage = await saveDefaultModel(model, meta);
+    savedDefault = { model, meta, storage };
+    adoptDefaultHidden(model.hidden);
+    updateDefaultNote();
+    logLine(`Loaded ${file.name} as the default (${storage}).`);
+    setPhase("Default model loaded");
+  } catch (err) {
+    logLine(`Could not load the model: ${err.message}`, true);
+    setPhase("Could not load model — see log");
+  } finally {
+    input.value = "";
+  }
+});
+
 $("downloadBtn").addEventListener("click", () => {
   if (!lastModel) return;
   const variant = lastConfig?.variant ?? "usa";
@@ -361,4 +522,6 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 applyPreset("standard");
+updateDefaultNote();
 drawChart();
+defaultReady = initDefault();

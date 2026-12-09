@@ -153,6 +153,36 @@ input:disabled, select:disabled { opacity: 0.5; }
 .btn.gold:hover:not(:disabled) { background: linear-gradient(160deg, #f6d084, #d79d36); }
 .btn.wide { width: 100%; margin-top: 9px; }
 
+.model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}
+.model-actions .btn { flex: 1; min-width: 92px; }
+
+.default-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  font-size: 11px;
+  color: var(--faint);
+  min-height: 16px;
+}
+.default-note .btn.link {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.default-note .btn.link:hover { color: var(--gold); background: none; }
+
 .actions {
   display: flex;
   gap: 8px;
@@ -343,7 +373,16 @@ input:disabled, select:disabled { opacity: 0.5; }
           <button id="stopBtn" class="btn" type="button" disabled>Stop</button>
         </div>
 
-        <button id="downloadBtn" class="btn wide" type="button" disabled>Download model.json</button>
+        <div class="model-actions">
+          <button id="downloadBtn" class="btn" type="button" disabled>Download model</button>
+          <button id="defaultBtn" class="btn" type="button" disabled>Make default</button>
+          <button id="importBtn" class="btn" type="button">Use file…</button>
+        </div>
+        <input id="modelFile" type="file" accept=".json,application/json" hidden />
+        <div class="default-note">
+          <span id="defaultNote">Starting weights: random</span>
+          <button id="forgetDefault" class="btn link" type="button" hidden>Forget</button>
+        </div>
         <p class="fine">Plays self-play games, labels every visited state with the expert
            heuristic (DAgger), and trains a small policy/value network. Everything runs
            locally — no data leaves the page.</p>
@@ -2159,6 +2198,48 @@ class TinyNet {
     };
   }
 
+  static fromJSON(json) {
+    if (!json || json.format !== "ttr-policy-value-mlp-v1") {
+      throw new Error("Not a Ticket to Ride policy/value model");
+    }
+    const { obsSize, actionCount, hidden } = json;
+    if (!Number.isInteger(obsSize) || !Number.isInteger(actionCount) || !Number.isInteger(hidden)) {
+      throw new Error("Model is missing its tensor dimensions");
+    }
+    if (!json.layers || json.layers.length !== 1) {
+      throw new Error("This runtime expects a one-hidden-layer model");
+    }
+
+    const net = new TinyNet(obsSize, actionCount, hidden, 1);
+    const fill = (dest, rows, rowCount, colCount) => {
+      if (!Array.isArray(rows) || rows.length !== rowCount) {
+        throw new Error("Model tensor has the wrong number of rows");
+      }
+      let k = 0;
+      for (const row of rows) {
+        if (Array.isArray(row)) {
+          if (colCount === 1 && row.length !== colCount) {
+            throw new Error("Model bias has the wrong shape");
+          }
+          if (row.length !== colCount) throw new Error("Model weight row has the wrong length");
+          for (const v of row) dest[k++] = v;
+        } else {
+          if (colCount !== 1) throw new Error("Model matrix has the wrong rank");
+          dest[k++] = row;
+        }
+      }
+      if (k !== dest.length) throw new Error("Model tensor has the wrong size");
+    };
+
+    fill(net.W1, json.layers[0].w, hidden, obsSize);
+    fill(net.b1, json.layers[0].b, hidden, 1);
+    fill(net.Wp, json.policy?.w, actionCount, hidden);
+    fill(net.bp, json.policy?.b, actionCount, 1);
+    fill(net.Wv, json.value?.w, 1, hidden);
+    fill(net.bv, json.value?.b, 1, 1);
+    return net;
+  }
+
   clone() {
     const copy = new TinyNet(this.obsSize, this.actionCount, this.hidden, 1);
     this.params.forEach((p, i) => copy.params[i].set(p));
@@ -2310,6 +2391,111 @@ function evaluateNet(net, {
   };
 }
 
+/* ---- src/train/model-store.js ---- */
+// Persistent "default model" storage for the browser trainer.
+//
+// IndexedDB is the primary store (models are a few megabytes); localStorage is
+// a fallback for browsers or contexts where IndexedDB is unavailable. The
+// stored record is { model: <trainer JSON>, meta: {...} }.
+
+const DB_NAME = "ttr-trainer";
+const DB_VERSION = 1;
+const STORE = "models";
+const KEY = "default";
+const LS_KEY = "ttr.trainer.default.v1";
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") {
+      reject(new Error("IndexedDB is not available"));
+      return;
+    }
+    let request;
+    try {
+      request = indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
+    request.onblocked = () => reject(new Error("IndexedDB is blocked by another tab"));
+  });
+}
+
+async function withStore(mode, fn) {
+  const db = await openDB();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, mode);
+      const store = tx.objectStore(STORE);
+      let result;
+      const req = fn(store);
+      if (req) {
+        req.onsuccess = () => { result = req.result; };
+        req.onerror = () => reject(req.error ?? new Error("IndexedDB request failed"));
+      }
+      tx.oncomplete = () => resolve(result);
+      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB transaction failed"));
+      tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function loadDefaultModel() {
+  try {
+    const rec = await withStore("readonly", (store) => store.get(KEY));
+    if (rec?.model) return { model: rec.model, meta: rec.meta ?? {}, storage: "indexeddb" };
+  } catch {
+    // fall through to localStorage
+  }
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const rec = JSON.parse(raw);
+      if (rec?.model) return { model: rec.model, meta: rec.meta ?? {}, storage: "localstorage" };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function saveDefaultModel(model, meta) {
+  const record = { model, meta, savedAt: new Date().toISOString() };
+  try {
+    await withStore("readwrite", (store) => store.put(record, KEY));
+    return "indexeddb";
+  } catch {
+    // fall through to localStorage
+  }
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(record));
+    return "localstorage";
+  } catch {
+    throw new Error("Browser storage is full or unavailable — use Download model.json instead");
+  }
+}
+
+async function clearDefaultModel() {
+  try {
+    await withStore("readwrite", (store) => store.delete(KEY));
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(LS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 /* ---- src/train/trainer.js ---- */
 // Browser/Node self-play training loop: play games, train the MLP on the
 // decisions, evaluate against the heuristic, repeat.
@@ -2354,7 +2540,18 @@ class SelfPlayTrainer {
     this.config = { ...TRAINER_DEFAULTS, ...config };
     this.hooks = hooks;
     this.rng = trainerRng(this.config.seed ?? 1);
-    this.net = new TinyNet(OBS_SIZE, ACTION_COUNT, this.config.hidden, this.config.seed ?? 1);
+    if (this.config.initialModel) {
+      this.net = TinyNet.fromJSON(this.config.initialModel);
+      if (this.net.obsSize !== OBS_SIZE || this.net.actionCount !== ACTION_COUNT) {
+        throw new Error(
+          `Saved model expects ${this.net.obsSize} observations / ${this.net.actionCount} actions; `
+          + `this build uses ${OBS_SIZE} / ${ACTION_COUNT}`,
+        );
+      }
+      this.config.hidden = this.net.hidden;
+    } else {
+      this.net = new TinyNet(OBS_SIZE, ACTION_COUNT, this.config.hidden, this.config.seed ?? 1);
+    }
     this.bestNet = null;
     this.best = null;
     this.history = [];
@@ -2553,6 +2750,10 @@ class SelfPlayTrainer {
 
 
 
+
+
+
+
 const $ = (id) => document.getElementById(id);
 
 const PRESETS = {
@@ -2569,6 +2770,8 @@ let lastBest = null;
 let lastConfig = null;
 let startedAt = 0;
 let timer = null;
+let savedDefault = null;
+let defaultReady = null;
 
 function fmtTime(ms) {
   const total = Math.max(0, Math.round(ms / 1000));
@@ -2594,6 +2797,106 @@ function logLine(text, isError = false) {
   }
   if (pre.textContent.length > 40000) pre.textContent = pre.textContent.slice(-30000);
   pre.scrollTop = pre.scrollHeight;
+}
+
+function adoptDefaultHidden(hidden) {
+  const select = $("cfgHidden");
+  if (![...select.options].some((opt) => Number(opt.value) === hidden)) {
+    select.add(new Option(String(hidden), String(hidden)));
+  }
+  select.value = String(hidden);
+  select.disabled = true;
+}
+
+function bundledDefault() {
+  const model = globalThis.TTR_BUNDLED_DEFAULT_MODEL;
+  if (!model) return null;
+  if (model.obsSize !== OBS_SIZE || model.actionCount !== ACTION_COUNT) return null;
+  return model;
+}
+
+function updateDefaultNote() {
+  const note = $("defaultNote");
+  const forget = $("forgetDefault");
+  if (!savedDefault) {
+    note.textContent = "Starting weights: random";
+    forget.hidden = true;
+    return;
+  }
+  const meta = savedDefault.meta ?? {};
+  const kind = savedDefault.storage === "bundled" ? "bundled default" : "saved default";
+  const bits = [kind, `${savedDefault.model.hidden} hidden`];
+  if (meta.generation) bits.push(`gen ${meta.generation}`);
+  if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
+  if (meta.variant) bits.push(VARIANTS[meta.variant]?.name ?? meta.variant);
+  note.textContent = `Starting weights: ${bits.join(" · ")}`;
+  forget.hidden = false;
+}
+
+async function initDefault() {
+  try {
+    const saved = await loadDefaultModel();
+    if (saved?.model) {
+      if (saved.model.obsSize !== OBS_SIZE || saved.model.actionCount !== ACTION_COUNT) {
+        logLine("Saved default uses an incompatible model format; ignoring it.", true);
+      } else {
+        savedDefault = saved;
+        adoptDefaultHidden(saved.model.hidden);
+        const meta = saved.meta ?? {};
+        logLine(`Found saved default (${saved.storage}${meta.generation ? `, gen ${meta.generation}` : ""}). New runs start from it.`);
+        updateDefaultNote();
+        return;
+      }
+    }
+  } catch (err) {
+    logLine(`Could not read the saved default: ${err.message}`, true);
+  }
+
+  const bundled = bundledDefault();
+  if (bundled) {
+    savedDefault = { model: bundled, meta: { bundled: true }, storage: "bundled" };
+    adoptDefaultHidden(bundled.hidden);
+    logLine("Using the bundled default model from models/default.json.");
+  }
+  updateDefaultNote();
+}
+
+async function makeDefault() {
+  if (!lastModel) return;
+  const meta = {
+    generation: lastBest?.generation ?? null,
+    winRate: lastBest?.winRate ?? null,
+    lossP: lastBest?.lossP ?? null,
+    variant: lastConfig?.variant ?? null,
+    hidden: lastModel.hidden,
+    savedAt: new Date().toISOString(),
+  };
+  try {
+    const storage = await saveDefaultModel(lastModel, meta);
+    savedDefault = { model: lastModel, meta, storage };
+    adoptDefaultHidden(lastModel.hidden);
+    updateDefaultNote();
+    logLine(`Saved as the default model (${storage}). Future runs start from it.`);
+    setPhase("Default model saved");
+  } catch (err) {
+    logLine(`Could not save the default: ${err.message}`, true);
+    setPhase("Could not save default — see log");
+  }
+}
+
+async function forgetDefault() {
+  await clearDefaultModel();
+  savedDefault = null;
+  const bundled = bundledDefault();
+  if (bundled) {
+    savedDefault = { model: bundled, meta: { bundled: true }, storage: "bundled" };
+    adoptDefaultHidden(bundled.hidden);
+    logLine("Cleared the saved default; using the bundled default.");
+  } else {
+    $("cfgHidden").disabled = false;
+    logLine("Cleared the saved default. New runs start from random weights.");
+  }
+  updateDefaultNote();
 }
 
 function setBar(id, fraction) {
@@ -2651,11 +2954,13 @@ function setRunningUI(isRunning) {
   $("pauseBtn").disabled = !isRunning;
   $("stopBtn").disabled = !isRunning;
   $("downloadBtn").disabled = isRunning || !lastModel;
+  $("defaultBtn").disabled = isRunning || !lastModel;
   $("pauseBtn").textContent = "Pause";
   document.querySelectorAll(".setup input, .setup select").forEach((node) => {
     if (node.id !== "cfgPreset") node.disabled = isRunning;
   });
   $("cfgPreset").disabled = isRunning;
+  if (savedDefault) $("cfgHidden").disabled = true;
 }
 
 function updateStats({ gen, samples, lossP, lossV, accuracy, winRate }) {
@@ -2761,7 +3066,13 @@ function drawChart() {
 
 async function start() {
   if (running) return;
+  await defaultReady;
   const config = readConfig();
+  if (savedDefault) {
+    config.initialModel = savedDefault.model;
+    config.hidden = savedDefault.model.hidden;
+    adoptDefaultHidden(config.hidden);
+  }
   lastConfig = config;
   history = [];
   lastModel = null;
@@ -2781,6 +3092,9 @@ async function start() {
   setPhase("Starting…");
 
   logLine(`Training ${VARIANTS[config.variant].name} · ${config.players} players · ${config.gamesPerGen} games/gen`);
+  logLine(config.initialModel
+    ? `Starting weights: ${savedDefault?.storage === "bundled" ? "bundled" : "saved"} default (hidden ${config.initialModel.hidden}${savedDefault?.meta?.generation ? `, gen ${savedDefault.meta.generation}` : ""}).`
+    : "Starting weights: random initialization.");
   logLine(`Net ${config.hidden} hidden units · ${config.epochs} epochs · lr ${config.lr}`);
   logLine(`Seat evaluation against the heuristic with ε=${config.evalEpsilon}`);
 
@@ -2788,7 +3102,8 @@ async function start() {
     $("elapsed").textContent = fmtTime(Date.now() - startedAt);
   }, 500);
 
-  trainer = new SelfPlayTrainer(config, {
+  try {
+    trainer = new SelfPlayTrainer(config, {
     onStatus: (text) => setPhase(text),
     onLog: (text) => logLine(text),
 
@@ -2841,7 +3156,15 @@ async function start() {
       logLine(`Error: ${err.message}`, true);
       setPhase("Error — see log");
     },
-  });
+    });
+  } catch (err) {
+    running = false;
+    if (timer) { clearInterval(timer); timer = null; }
+    setRunningUI(false);
+    logLine(`Error: ${err.message}`, true);
+    setPhase("Error — see log");
+    return;
+  }
 
   await trainer.run();
   running = false;
@@ -2889,6 +3212,41 @@ $("stopBtn").addEventListener("click", () => {
   trainer.stop();
 });
 
+$("defaultBtn").addEventListener("click", () => { makeDefault(); });
+$("forgetDefault").addEventListener("click", () => { forgetDefault(); });
+
+$("importBtn").addEventListener("click", () => $("modelFile").click());
+$("modelFile").addEventListener("change", async () => {
+  const input = $("modelFile");
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const model = JSON.parse(text);
+    TinyNet.fromJSON(model); // validate shape before storing
+    if (model.obsSize !== OBS_SIZE || model.actionCount !== ACTION_COUNT) {
+      throw new Error(`model expects ${model.obsSize} observations / ${model.actionCount} actions`);
+    }
+    const meta = {
+      source: file.name,
+      hidden: model.hidden,
+      variant: savedDefault?.meta?.variant ?? null,
+      savedAt: new Date().toISOString(),
+    };
+    const storage = await saveDefaultModel(model, meta);
+    savedDefault = { model, meta, storage };
+    adoptDefaultHidden(model.hidden);
+    updateDefaultNote();
+    logLine(`Loaded ${file.name} as the default (${storage}).`);
+    setPhase("Default model loaded");
+  } catch (err) {
+    logLine(`Could not load the model: ${err.message}`, true);
+    setPhase("Could not load model — see log");
+  } finally {
+    input.value = "";
+  }
+});
+
 $("downloadBtn").addEventListener("click", () => {
   if (!lastModel) return;
   const variant = lastConfig?.variant ?? "usa";
@@ -2911,7 +3269,9 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 applyPreset("standard");
+updateDefaultNote();
 drawChart();
+defaultReady = initDefault();
 })();
   </script>
 </body>

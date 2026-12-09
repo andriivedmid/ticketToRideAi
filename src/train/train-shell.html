@@ -89,7 +89,16 @@
           <button id="stopBtn" class="btn" type="button" disabled>Stop</button>
         </div>
 
-        <button id="downloadBtn" class="btn wide" type="button" disabled>Download model.json</button>
+        <div class="model-actions">
+          <button id="downloadBtn" class="btn" type="button" disabled>Download model</button>
+          <button id="defaultBtn" class="btn" type="button" disabled>Make default</button>
+          <button id="importBtn" class="btn" type="button">Use file…</button>
+        </div>
+        <input id="modelFile" type="file" accept=".json,application/json" hidden />
+        <div class="default-note">
+          <span id="defaultNote">Starting weights: random</span>
+          <button id="forgetDefault" class="btn link" type="button" hidden>Forget</button>
+        </div>
         <p class="fine">Plays self-play games, labels every visited state with the expert
            heuristic (DAgger), and trains a small policy/value network. Everything runs
            locally — no data leaves the page.</p>

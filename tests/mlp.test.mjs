@@ -81,3 +81,18 @@ test("exported weights run through the inference runtime", () => {
     assert.ok(Math.abs(out.logits[i] - net.logits[i]) < 1e-3);
   }
 });
+
+test("fromJSON restores weights and predictions", () => {
+  const net = new TinyNet(6, 5, 9, 33);
+  const json = net.toJSON();
+  const copy = TinyNet.fromJSON(json);
+  const obs = new Float32Array([0.1, 0.2, -0.3, 0.4, 0, 0.6]);
+  const mask = new Uint8Array([1, 1, 1, 1, 1]);
+  const v1 = net.forward(obs, mask);
+  const v2 = copy.forward(obs, mask);
+  assert.ok(Math.abs(v1 - v2) < 1e-4);
+  for (let i = 0; i < 5; i++) {
+    assert.ok(Math.abs(net.logits[i] - copy.logits[i]) < 1e-3);
+  }
+  assert.throws(() => TinyNet.fromJSON({ format: "nope" }), /Not a Ticket/);
+});

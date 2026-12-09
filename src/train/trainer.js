@@ -43,7 +43,18 @@ export class SelfPlayTrainer {
     this.config = { ...TRAINER_DEFAULTS, ...config };
     this.hooks = hooks;
     this.rng = trainerRng(this.config.seed ?? 1);
-    this.net = new TinyNet(OBS_SIZE, ACTION_COUNT, this.config.hidden, this.config.seed ?? 1);
+    if (this.config.initialModel) {
+      this.net = TinyNet.fromJSON(this.config.initialModel);
+      if (this.net.obsSize !== OBS_SIZE || this.net.actionCount !== ACTION_COUNT) {
+        throw new Error(
+          `Saved model expects ${this.net.obsSize} observations / ${this.net.actionCount} actions; `
+          + `this build uses ${OBS_SIZE} / ${ACTION_COUNT}`,
+        );
+      }
+      this.config.hidden = this.net.hidden;
+    } else {
+      this.net = new TinyNet(OBS_SIZE, ACTION_COUNT, this.config.hidden, this.config.seed ?? 1);
+    }
     this.bestNet = null;
     this.best = null;
     this.history = [];
