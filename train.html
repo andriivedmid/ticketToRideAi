@@ -159,7 +159,13 @@ input:disabled, select:disabled { opacity: 0.5; }
   gap: 8px;
   margin-top: 9px;
 }
-.model-actions .btn { flex: 1; min-width: 92px; }
+.model-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 
 .default-note {
   display: flex;
@@ -380,7 +386,7 @@ input:disabled, select:disabled { opacity: 0.5; }
         </div>
 
         <div class="model-actions">
-          <button id="downloadBtn" class="btn" type="button" disabled>Download model</button>
+          <button id="downloadBtn" class="btn" type="button" title="Download model.json" disabled>Download</button>
           <button id="defaultBtn" class="btn" type="button" disabled>Make default</button>
           <button id="importBtn" class="btn" type="button">Use file…</button>
         </div>
@@ -3793,7 +3799,7 @@ function handleDone({ stopped, model, best, elapsed }) {
   if (best) {
     logLine(`Best: generation ${best.generation} · ${(best.winRate * 100).toFixed(0)}% vs heuristic · policy ${best.lossP.toFixed(3)}`);
   }
-  logLine("Model ready — use Download model.json.");
+  logLine("Model ready — Download it, or click Make default.");
 }
 
 function handleError(err) {

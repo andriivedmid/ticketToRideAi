@@ -150,7 +150,13 @@ input:disabled, select:disabled { opacity: 0.5; }
   gap: 8px;
   margin-top: 9px;
 }
-.model-actions .btn { flex: 1; min-width: 92px; }
+.model-actions .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 
 .default-note {
   display: flex;

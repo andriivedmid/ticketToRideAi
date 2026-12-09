@@ -402,7 +402,7 @@ function handleDone({ stopped, model, best, elapsed }) {
   if (best) {
     logLine(`Best: generation ${best.generation} · ${(best.winRate * 100).toFixed(0)}% vs heuristic · policy ${best.lossP.toFixed(3)}`);
   }
-  logLine("Model ready — use Download model.json.");
+  logLine("Model ready — Download it, or click Make default.");
 }
 
 function handleError(err) {
