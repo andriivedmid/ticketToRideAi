@@ -432,15 +432,21 @@ export class ParallelTrainer {
       this.paused = false;
       this.stopped = false;
       this.stopWorkers();
-      const model = (this.bestNet ?? this.net).toJSON();
-      model.variant = cfg.variant;
-      model.players = cfg.players;
-      model.workers = this.workers.length;
-      model.generations = this.generationsTrained;
+      const decorate = (net) => {
+        const m = net.toJSON();
+        m.variant = cfg.variant;
+        m.players = cfg.players;
+        m.workers = this.workers.length;
+        m.generations = this.generationsTrained;
+        return m;
+      };
+      const model = decorate(this.bestNet ?? this.net);
+      const finalModel = decorate(this.net);
       H.onStatus?.(stopped ? "Stopped" : "Finished");
       H.onDone?.({
         stopped,
         model,
+        finalModel,
         best: this.best,
         history: this.history,
         elapsed: Date.now() - this.startedAt,

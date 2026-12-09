@@ -149,4 +149,5 @@ test("generation counts continue across training runs", async () => {
   assert.equal(trainer.generationsTrained, 12);
   assert.equal(done.generationsTrained, 12);
   assert.equal(done.model.generations, 12);
+  assert.equal(done.finalModel.generations, 12);
 });

@@ -27,6 +27,7 @@ let lastGenerations = 0;
 let startedAt = 0;
 let timer = null;
 let savedDefault = null;
+let continuation = null;
 let defaultReady = null;
 
 function fmtTime(ms) {
@@ -74,15 +75,22 @@ function bundledDefault() {
 function updateDefaultNote() {
   const note = $("defaultNote");
   const forget = $("forgetDefault");
-  if (!savedDefault) {
+  const start = continuation ?? savedDefault;
+  if (!start) {
     note.textContent = "Starting weights: random";
     forget.hidden = true;
     return;
   }
-  const meta = savedDefault.meta ?? {};
-  const kind = savedDefault.storage === "bundled" ? "bundled default" : "saved default";
-  const bits = [kind, `${savedDefault.model.hidden} hidden`];
-  const generations = meta.generations ?? meta.generation ?? savedDefault.model.generations;
+  const meta = start.meta ?? {};
+  const kind = start.storage === "session"
+    ? "last run"
+    : start.storage === "bundled"
+      ? "bundled default"
+      : start.storage === "file"
+        ? "loaded model"
+        : "saved default";
+  const bits = [kind, `${start.model.hidden} hidden`];
+  const generations = meta.generations ?? meta.generation ?? start.model.generations;
   if (generations) bits.push(`gen ${generations}`);
   if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
   if (meta.variant) bits.push(VARIANTS[meta.variant]?.name ?? meta.variant);
@@ -158,6 +166,7 @@ async function makeDefault() {
   try {
     const storage = await saveDefaultModel(lastModel, meta);
     savedDefault = { model: lastModel, meta, storage };
+    continuation = savedDefault;
     adoptDefaultHidden(lastModel.hidden);
     updateDefaultNote();
     notifyOpener({ type: "ttr-default-model", model: lastModel, meta });
@@ -172,6 +181,7 @@ async function makeDefault() {
 async function forgetDefault() {
   await clearDefaultModel();
   savedDefault = null;
+  continuation = null;
   const bundled = bundledDefault();
   if (bundled) {
     savedDefault = { model: bundled, meta: { bundled: true }, storage: "bundled" };
@@ -264,7 +274,7 @@ function setRunningUI(isRunning) {
     if (node.id !== "cfgPreset") node.disabled = isRunning;
   });
   $("cfgPreset").disabled = isRunning;
-  if (savedDefault) $("cfgHidden").disabled = true;
+  if (savedDefault || continuation) $("cfgHidden").disabled = true;
 }
 
 function updateStats({ gen, samples, lossP, lossV, accuracy, winRate }) {
@@ -463,10 +473,20 @@ function handleGeneration(g) {
   });
 }
 
-function handleDone({ stopped, model, best, elapsed, generationsTrained }) {
+function handleDone({ stopped, model, best, elapsed, generationsTrained, finalModel }) {
   lastModel = model;
   lastBest = best;
   lastGenerations = generationsTrained ?? 0;
+  const resume = finalModel ?? model;
+  if (resume) {
+    continuation = {
+      model: resume,
+      meta: { generations: lastGenerations, hidden: resume.hidden },
+      storage: "session",
+    };
+    adoptDefaultHidden(resume.hidden);
+    updateDefaultNote();
+  }
   $("elapsed").textContent = fmtTime(elapsed);
   setBar("gameBar", stopped ? 0 : 1);
   setBar("trainBar", stopped ? 0 : 1);
@@ -496,15 +516,16 @@ async function start() {
   if (running) return;
   await defaultReady;
   const config = readConfig();
-  if (savedDefault) {
-    config.initialModel = savedDefault.model;
-    config.hidden = savedDefault.model.hidden;
+  const startFrom = continuation ?? savedDefault;
+  if (startFrom) {
+    config.initialModel = startFrom.model;
+    config.hidden = startFrom.model.hidden;
     adoptDefaultHidden(config.hidden);
   }
   const baseGenerations = Number(
-    savedDefault?.meta?.generations
-      ?? savedDefault?.meta?.generation
-      ?? savedDefault?.model?.generations
+    startFrom?.meta?.generations
+      ?? startFrom?.meta?.generation
+      ?? startFrom?.model?.generations
       ?? 0,
   ) || 0;
   config.startGeneration = baseGenerations;
@@ -529,8 +550,15 @@ async function start() {
   setPhase("Starting…");
 
   logLine(`Training ${VARIANTS[config.variant].name} · ${config.players} players · ${config.gamesPerGen} games/gen`);
+  const startKind = startFrom?.storage === "session"
+    ? "last run"
+    : startFrom?.storage === "bundled"
+      ? "bundled default"
+      : startFrom?.storage === "file"
+        ? "loaded model"
+        : "saved default";
   logLine(config.initialModel
-    ? `Starting weights: ${savedDefault?.storage === "bundled" ? "bundled" : "saved"} default (hidden ${config.initialModel.hidden}${baseGenerations ? `, ${baseGenerations} generation(s) so far` : ""}).`
+    ? `Starting weights: ${startKind} (hidden ${config.initialModel.hidden}${baseGenerations ? `, ${baseGenerations} generation(s) so far` : ""}).`
     : "Starting weights: random initialization.");
   logLine(baseGenerations
     ? `Generation counter continues at ${baseGenerations + 1}.`
@@ -630,6 +658,7 @@ $("modelFile").addEventListener("change", async () => {
     };
     const storage = await saveDefaultModel(model, meta);
     savedDefault = { model, meta, storage };
+    continuation = savedDefault;
     adoptDefaultHidden(model.hidden);
     updateDefaultNote();
     notifyOpener({ type: "ttr-default-model", model, meta });

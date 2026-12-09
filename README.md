@@ -226,6 +226,9 @@ Choose **CPU workers → 1** for the single-threaded trainer; **Auto** uses
 - Generation numbers are **cumulative** and saved in the model metadata. If you
   resume from a saved default that has already trained 20 generations, the next
   run starts at generation 21, and saving updates the total.
+- Pressing **Start training** again without clicking Make default resumes the
+  **final model from the last run** (and its generation count). Make default,
+  Use file… or Forget changes what the next run starts from.
 - In the game, Hard mode uses the default model when available (priors + value
   inside MCTS) and falls back to plain MCTS otherwise. The **Train the Hard AI**
   button opens the trainer in an overlay so saved defaults update the opponent
