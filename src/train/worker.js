@@ -43,6 +43,7 @@ self.onmessage = (event) => {
         if (msg.weights) net.setWeights(msg.weights);
         const rng = workerRng(msg.seed ?? 1);
         const samples = [];
+        const agg = { games: 0, players: 0, scoreSum: 0, draws: 0, claims: [] };
         for (let i = 0; i < msg.games; i++) {
           const seed = (msg.startSeed + i * 7919) >>> 0;
           const state = createGame({
@@ -57,11 +58,16 @@ self.onmessage = (event) => {
             rng,
           });
           for (const sample of result.samples) samples.push(sample);
+          agg.games += result.stats.games;
+          agg.players += result.stats.players;
+          agg.scoreSum += result.stats.scoreSum;
+          agg.draws += result.stats.draws;
+          agg.claims.push(...result.stats.claims);
           self.postMessage({ type: "gameDone", id: msg.id });
         }
         const packed = packSamples(samples);
         const { transfer, ...payload } = packed;
-        self.postMessage({ type: "samples", id: msg.id, packed: payload }, transfer);
+        self.postMessage({ type: "samples", id: msg.id, packed: payload, stats: agg }, transfer);
         break;
       }
 

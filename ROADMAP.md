@@ -54,6 +54,7 @@ Last updated after the browser self-play trainer.
 - [x] Standalone `train.html`: self-play, DAgger expert labels, live curves, pause/stop, model download
 - [x] Persistent default model: browser storage, file import, and optional bundled `models/default.json`
 - [x] Multi-core mode: Web Worker self-play, data-parallel gradient sync, distributed evaluation, scaled learning rate
+- [x] Self-play stats panel: average points, total cards drawn, most popular roads
 
 ### Tooling / quality
 - [x] Single-file bundler with duplicate-symbol detection

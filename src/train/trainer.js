@@ -4,9 +4,10 @@
 import { ACTION_COUNT } from "../engine/game.js";
 import { OBS_SIZE } from "../engine/encode.js";
 import { createGame } from "../engine/game.js";
+import { ROUTES } from "../engine/map.js";
 import { TinyNet } from "./mlp.js";
 import {
-  collectGameSamples, evaluateNet, shuffleInPlace,
+  collectGameSamples, emptySelfPlayStats, evaluateNet, mergeSelfPlayStats, shuffleInPlace,
 } from "./selfplay-core.js";
 
 export const TRAINER_DEFAULTS = {
@@ -99,6 +100,7 @@ export class SelfPlayTrainer {
     this.history = [];
     this.bestNet = null;
     this.best = null;
+    this.selfPlay = emptySelfPlayStats(ROUTES.length);
     const t0 = Date.now();
     const cfg = this.config;
     const H = this.hooks;
@@ -118,13 +120,14 @@ export class SelfPlayTrainer {
           if (this.stopped) { wasStopped = true; break; }
           const seed = (cfg.seed + gen * 100003 + g * 7919) >>> 0;
           const s = createGame({ numPlayers: cfg.players, seed, variant: cfg.variant });
-          const { samples: collected } = collectGameSamples(s, {
+          const { samples: collected, stats } = collectGameSamples(s, {
             net: this.net,
             behavior,
             epsilon: cfg.epsilon,
             rng: this.rng,
           });
           samples.push(...collected);
+          mergeSelfPlayStats(this.selfPlay, stats);
           H.onProgress?.({
             phase: "self-play",
             generation: gen,
@@ -212,6 +215,14 @@ export class SelfPlayTrainer {
           avgScore: evalResult.avgScore,
           evalGames: evalResult.games,
           elapsed: Date.now() - t0,
+          selfPlay: {
+            games: this.selfPlay.games,
+            players: this.selfPlay.players,
+            scoreSum: this.selfPlay.scoreSum,
+            avgScore: this.selfPlay.players ? this.selfPlay.scoreSum / this.selfPlay.players : 0,
+            draws: this.selfPlay.draws,
+            routeCounts: this.selfPlay.routeCounts.slice(),
+          },
         };
         this.history.push(summary);
         H.onGeneration?.(summary);

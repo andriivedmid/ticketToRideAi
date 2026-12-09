@@ -7,6 +7,28 @@ import {
 import { encodeObservation } from "../engine/encode.js";
 import { heuristicAction } from "../ai/heuristic.js";
 
+export function emptySelfPlayStats(routeCount) {
+  return {
+    games: 0,
+    players: 0,
+    scoreSum: 0,
+    draws: 0,
+    routeCounts: new Array(routeCount).fill(0),
+  };
+}
+
+export function mergeSelfPlayStats(target, stats) {
+  if (!stats) return target;
+  target.games += stats.games ?? 0;
+  target.players += stats.players ?? 0;
+  target.scoreSum += stats.scoreSum ?? 0;
+  target.draws += stats.draws ?? 0;
+  for (const id of stats.claims ?? []) {
+    target.routeCounts[id] = (target.routeCounts[id] ?? 0) + 1;
+  }
+  return target;
+}
+
 export function randomLegalIndex(mask, rng) {
   let count = 0;
   let pick = -1;
@@ -74,6 +96,17 @@ export function collectGameSamples(state, opts = {}) {
   const results = s.results ?? [];
   const scores = results.map((r) => r.total);
   const mean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+  const draws = trajectory.reduce((n, d) => n + (d.action < 6 ? 1 : 0), 0);
+  const claims = [];
+  s.claimed.forEach((owner, i) => { if (owner >= 0) claims.push(i); });
+  const stats = {
+    games: 1,
+    players: results.length,
+    scoreSum: scores.reduce((a, b) => a + b, 0),
+    draws,
+    claims,
+  };
+
   const samples = trajectory.map((d) => ({
     obs: d.obs,
     mask: d.mask,
@@ -86,7 +119,7 @@ export function collectGameSamples(state, opts = {}) {
       : 0,
   }));
 
-  return { samples, state: s, decisions: trajectory.length };
+  return { samples, state: s, decisions: trajectory.length, stats };
 }
 
 /** One evaluation game: the net takes `netSeat`, the heuristic takes the rest. */

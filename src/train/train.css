@@ -251,6 +251,70 @@ input:disabled, select:disabled { opacity: 0.5; }
 
 .run { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 
+.selfplay-panel .row h3 { margin: 0; }
+.selfplay-panel .muted {
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.selfplay-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.selfplay-grid label { font-size: 9px; letter-spacing: 0.8px; }
+.selfplay-grid b {
+  display: block;
+  margin-top: 3px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.roads {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.roads > label { font-size: 9px; letter-spacing: 0.8px; }
+.roads ol {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.roads li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px 30px;
+  gap: 8px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.roads li.empty { display: block; color: var(--faint); }
+.roads .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.roads .rbar {
+  height: 5px;
+  border-radius: 99px;
+  background: #12151c;
+  overflow: hidden;
+}
+.roads .rbar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #c9912c, #e7b44c);
+}
+.roads .rcount {
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
 .chart-panel h3 { margin: 0; }
 .legend { display: flex; gap: 12px; font-size: 10px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }

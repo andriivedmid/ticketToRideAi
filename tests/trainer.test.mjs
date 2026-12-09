@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 
 import { ACTION_COUNT, createGame, ensureProgress } from "../src/engine/game.js";
 import { OBS_SIZE } from "../src/engine/encode.js";
-import { collectGameSamples, evaluateNet } from "../src/train/selfplay-core.js";
+import {
+  collectGameSamples, emptySelfPlayStats, evaluateNet, mergeSelfPlayStats,
+} from "../src/train/selfplay-core.js";
 import { SelfPlayTrainer } from "../src/train/trainer.js";
 import { TinyNet } from "../src/train/mlp.js";
+import { ROUTES } from "../src/engine/map.js";
 
 function rngFactory(seed) {
   let t = seed >>> 0;
@@ -21,10 +24,23 @@ function rngFactory(seed) {
 test("self-play collection produces legal decisions and rewards", () => {
   const rng = rngFactory(17);
   const s = createGame({ numPlayers: 2, seed: 17, variant: "usa" });
-  const { samples, state } = collectGameSamples(s, { behavior: "heuristic", epsilon: 0.2, rng });
+  const { samples, state, stats } = collectGameSamples(s, { behavior: "heuristic", epsilon: 0.2, rng });
 
   assert.ok(samples.length > 20);
   assert.equal(state.phase, "gameover");
+  assert.equal(stats.games, 1);
+  assert.equal(stats.players, 2);
+  assert.ok(stats.draws > 0, "players draw cards during a game");
+  assert.ok(stats.scoreSum !== 0);
+  assert.ok(stats.claims.length > 0, "some routes are claimed");
+
+  const agg = emptySelfPlayStats(ROUTES.length);
+  mergeSelfPlayStats(agg, stats);
+  assert.equal(agg.games, 1);
+  assert.equal(agg.players, 2);
+  assert.equal(agg.draws, stats.draws);
+  assert.equal(agg.scoreSum, stats.scoreSum);
+  assert.ok(agg.routeCounts.some((n) => n > 0));
   for (const d of samples) {
     assert.equal(d.obs.length, OBS_SIZE);
     assert.equal(d.mask.length, ACTION_COUNT);

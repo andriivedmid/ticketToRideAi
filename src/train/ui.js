@@ -1,6 +1,7 @@
 // Controller for the standalone self-play training page.
 
 import { VARIANTS, VARIANT_ORDER } from "../engine/tickets.js";
+import { CITIES, ROUTES } from "../engine/map.js";
 import { ACTION_COUNT } from "../engine/game.js";
 import { OBS_SIZE } from "../engine/encode.js";
 import { SelfPlayTrainer } from "./trainer.js";
@@ -378,9 +379,36 @@ function handleProgress(p) {
   $("elapsed").textContent = fmtTime(p.elapsed ?? Date.now() - startedAt);
 }
 
+function updateSelfPlayStats(sp) {
+  if (!sp) return;
+  $("spAvg").textContent = (sp.avgScore ?? 0).toFixed(1);
+  $("spDraws").textContent = (sp.draws ?? 0).toLocaleString();
+  $("spGames").textContent = (sp.games ?? 0).toLocaleString();
+
+  const top = (sp.routeCounts ?? [])
+    .map((n, id) => ({ n, id }))
+    .filter((x) => x.n > 0)
+    .sort((a, b) => b.n - a.n || a.id - b.id)
+    .slice(0, 5);
+
+  if (!top.length) {
+    $("roadList").innerHTML = '<li class="empty">No roads claimed yet.</li>';
+    return;
+  }
+  const max = top[0].n || 1;
+  $("roadList").innerHTML = top.map(({ n, id }) => {
+    const r = ROUTES[id];
+    const name = `${CITIES[r.a].name} – ${CITIES[r.b].name}`;
+    return `<li><span class="rname">${name}</span>`
+      + `<span class="rbar"><i style="width:${Math.max(6, (n / max) * 100)}%"></i></span>`
+      + `<span class="rcount">${n}</span></li>`;
+  }).join("");
+}
+
 function handleGeneration(g) {
   history.push(g);
   drawChart();
+  if (g.selfPlay) updateSelfPlayStats(g.selfPlay);
   updateStats({
     gen: g.generation,
     samples: g.samples,
@@ -436,10 +464,11 @@ async function start() {
   startedAt = Date.now();
   $("log").textContent = "";
   $("elapsed").textContent = "0s";
-  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin"].forEach((id) => {
+  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin", "spAvg", "spDraws", "spGames"].forEach((id) => {
     $(id).textContent = "—";
     $(id).className = "";
   });
+  $("roadList").innerHTML = '<li class="empty">No roads claimed yet.</li>';
   setBar("gameBar", 0);
   setBar("trainBar", 0);
   drawChart();

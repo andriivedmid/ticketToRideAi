@@ -5,8 +5,10 @@
 
 import { ACTION_COUNT } from "../engine/game.js";
 import { OBS_SIZE } from "../engine/encode.js";
+import { ROUTES } from "../engine/map.js";
 import { TinyNet } from "./mlp.js";
 import { TRAINER_DEFAULTS } from "./trainer.js";
+import { emptySelfPlayStats, evaluateNet, mergeSelfPlayStats } from "./selfplay-core.js";
 import {
   concatPacked, packedPayload, shufflePacked, takePacked,
 } from "./sample-codec.js";
@@ -186,6 +188,7 @@ export class ParallelTrainer {
     this.history = [];
     this.bestNet = null;
     this.best = null;
+    this.selfPlay = emptySelfPlayStats(ROUTES.length);
     this.startedAt = Date.now();
 
     const cfg = this.config;
@@ -239,6 +242,7 @@ export class ParallelTrainer {
         const payloads = await Promise.all(collectTasks);
         if (this.stopped) { wasStopped = true; break; }
 
+        for (const payload of payloads) if (payload?.stats) mergeSelfPlayStats(this.selfPlay, payload.stats);
         const packed = concatPacked(payloads.filter(Boolean).map((p) => p.packed));
         if (packed.n === 0) throw new Error("self-play produced no decisions");
         this.samplesSoFar = packed.n;
@@ -391,6 +395,14 @@ export class ParallelTrainer {
           evalGames: evalResult.games,
           elapsed: Date.now() - this.startedAt,
           workers: this.workers.length,
+          selfPlay: {
+            games: this.selfPlay.games,
+            players: this.selfPlay.players,
+            scoreSum: this.selfPlay.scoreSum,
+            avgScore: this.selfPlay.players ? this.selfPlay.scoreSum / this.selfPlay.players : 0,
+            draws: this.selfPlay.draws,
+            routeCounts: this.selfPlay.routeCounts.slice(),
+          },
         };
         this.history.push(summary);
         H.onGeneration?.(summary);
