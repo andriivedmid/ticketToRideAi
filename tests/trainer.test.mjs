@@ -124,3 +124,29 @@ test("a trainer can start from a saved default model", () => {
   const b = trainer.net.forward(obs, mask);
   assert.ok(Math.abs(a - b) < 1e-4, "loaded weights should match the saved model");
 });
+
+test("generation counts continue across training runs", async () => {
+  let done = null;
+  const trainer = new SelfPlayTrainer({
+    startGeneration: 10,
+    gamesPerGen: 1,
+    generations: 2,
+    epochs: 1,
+    hidden: 16,
+    batch: 8,
+    evalGames: 2,
+    seed: 3,
+  }, {
+    onDone: (result) => { done = result; },
+  });
+
+  await trainer.run();
+
+  assert.equal(trainer.history.length, 2);
+  assert.equal(trainer.history[0].generation, 11);
+  assert.equal(trainer.history[0].runGeneration, 1);
+  assert.equal(trainer.history[1].generation, 12);
+  assert.equal(trainer.generationsTrained, 12);
+  assert.equal(done.generationsTrained, 12);
+  assert.equal(done.model.generations, 12);
+});

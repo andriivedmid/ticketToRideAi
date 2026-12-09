@@ -189,6 +189,8 @@ export class ParallelTrainer {
     this.bestNet = null;
     this.best = null;
     this.selfPlay = emptySelfPlayStats(ROUTES.length);
+    const baseGeneration = Math.max(0, Math.floor(this.config.startGeneration ?? 0));
+    this.generationsTrained = baseGeneration;
     this.startedAt = Date.now();
 
     const cfg = this.config;
@@ -206,7 +208,8 @@ export class ParallelTrainer {
       this.effectiveLr = cfg.lr * lrScale;
       H.onLog?.(`Learning rate: ${cfg.lr} × ${lrScale.toFixed(2)} = ${this.effectiveLr.toFixed(5)}`);
 
-      for (let gen = 1; gen <= cfg.generations; gen++) {
+      for (let runGeneration = 1; runGeneration <= cfg.generations; runGeneration++) {
+        const gen = baseGeneration + runGeneration;
         if (this.stopped) { wasStopped = true; break; }
         await this.waitIfPaused();
         this.currentGeneration = gen;
@@ -385,6 +388,7 @@ export class ParallelTrainer {
 
         const summary = {
           generation: gen,
+          runGeneration,
           behavior,
           samples: packed.n,
           lossP: lastStats.lossP,
@@ -404,6 +408,7 @@ export class ParallelTrainer {
             routeCounts: this.selfPlay.routeCounts.slice(),
           },
         };
+        this.generationsTrained = gen;
         this.history.push(summary);
         H.onGeneration?.(summary);
         H.onLog?.(
@@ -431,6 +436,7 @@ export class ParallelTrainer {
       model.variant = cfg.variant;
       model.players = cfg.players;
       model.workers = this.workers.length;
+      model.generations = this.generationsTrained;
       H.onStatus?.(stopped ? "Stopped" : "Finished");
       H.onDone?.({
         stopped,
@@ -438,6 +444,7 @@ export class ParallelTrainer {
         best: this.best,
         history: this.history,
         elapsed: Date.now() - this.startedAt,
+        generationsTrained: this.generationsTrained,
       });
     }
   }

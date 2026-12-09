@@ -97,7 +97,8 @@ function updateAIHint() {
   const meta = neuralInfo?.meta ?? {};
   const bits = [`Hard AI uses the ${neuralInfo?.source === "bundled" ? "bundled" : "default"} model`];
   if (neuralInfo?.hidden) bits.push(`${neuralInfo.hidden} hidden`);
-  if (meta.generation) bits.push(`gen ${meta.generation}`);
+  const generations = meta.generations ?? meta.generation;
+  if (generations) bits.push(`gen ${generations}`);
   if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
   hint.textContent = `${bits.join(" · ")}.`;
 }
@@ -250,7 +251,12 @@ function showSetup() {
     if (!file) return;
     try {
       const model = JSON.parse(await file.text());
-      const meta = { source: file.name, hidden: model.hidden, savedAt: new Date().toISOString() };
+      const meta = {
+        source: file.name,
+        hidden: model.hidden,
+        generations: model.generations ?? 0,
+        savedAt: new Date().toISOString(),
+      };
       applyNeuralModel(model, meta, "file");
       try { await saveDefaultModel(model, meta); } catch { /* session-only is fine */ }
       toast("AI model loaded — Hard mode will use it.");

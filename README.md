@@ -223,6 +223,9 @@ Choose **CPU workers → 1** for the single-threaded trainer; **Auto** uses
   the browser has no saved default.
 - **Forget** clears the browser-saved default and falls back to the bundled
   model (or random weights if none).
+- Generation numbers are **cumulative** and saved in the model metadata. If you
+  resume from a saved default that has already trained 20 generations, the next
+  run starts at generation 21, and saving updates the total.
 - In the game, Hard mode uses the default model when available (priors + value
   inside MCTS) and falls back to plain MCTS otherwise. The **Train the Hard AI**
   button opens the trainer in an overlay so saved defaults update the opponent

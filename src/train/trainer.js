@@ -101,13 +101,16 @@ export class SelfPlayTrainer {
     this.bestNet = null;
     this.best = null;
     this.selfPlay = emptySelfPlayStats(ROUTES.length);
+    const baseGeneration = Math.max(0, Math.floor(this.config.startGeneration ?? 0));
+    this.generationsTrained = baseGeneration;
     const t0 = Date.now();
     const cfg = this.config;
     const H = this.hooks;
     let wasStopped = false;
 
     try {
-      for (let gen = 1; gen <= cfg.generations; gen++) {
+      for (let runGeneration = 1; runGeneration <= cfg.generations; runGeneration++) {
+        const gen = baseGeneration + runGeneration;
         if (this.stopped) { wasStopped = true; break; }
 
         const behavior = this.behaviorFor(gen);
@@ -206,6 +209,7 @@ export class SelfPlayTrainer {
 
         const summary = {
           generation: gen,
+          runGeneration,
           behavior,
           samples: samples.length,
           lossP: lastLossP,
@@ -224,6 +228,7 @@ export class SelfPlayTrainer {
             routeCounts: this.selfPlay.routeCounts.slice(),
           },
         };
+        this.generationsTrained = gen;
         this.history.push(summary);
         H.onGeneration?.(summary);
         H.onLog?.(
@@ -248,6 +253,7 @@ export class SelfPlayTrainer {
       const model = (this.bestNet ?? this.net).toJSON();
       model.variant = cfg.variant;
       model.players = cfg.players;
+      model.generations = this.generationsTrained;
       H.onStatus?.(stopped ? "Stopped" : "Finished");
       H.onDone?.({
         stopped,
@@ -255,6 +261,7 @@ export class SelfPlayTrainer {
         best: this.best,
         history: this.history,
         elapsed: Date.now() - t0,
+        generationsTrained: this.generationsTrained,
       });
     }
   }

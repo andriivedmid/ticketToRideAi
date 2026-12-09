@@ -23,6 +23,7 @@ let history = [];
 let lastModel = null;
 let lastBest = null;
 let lastConfig = null;
+let lastGenerations = 0;
 let startedAt = 0;
 let timer = null;
 let savedDefault = null;
@@ -81,7 +82,8 @@ function updateDefaultNote() {
   const meta = savedDefault.meta ?? {};
   const kind = savedDefault.storage === "bundled" ? "bundled default" : "saved default";
   const bits = [kind, `${savedDefault.model.hidden} hidden`];
-  if (meta.generation) bits.push(`gen ${meta.generation}`);
+  const generations = meta.generations ?? meta.generation ?? savedDefault.model.generations;
+  if (generations) bits.push(`gen ${generations}`);
   if (typeof meta.winRate === "number") bits.push(`${Math.round(meta.winRate * 100)}% vs heuristic`);
   if (meta.variant) bits.push(VARIANTS[meta.variant]?.name ?? meta.variant);
   note.textContent = `Starting weights: ${bits.join(" · ")}`;
@@ -140,8 +142,13 @@ function notifyOpener(message) {
 
 async function makeDefault() {
   if (!lastModel) return;
+  const totalGenerations = lastGenerations
+    || lastModel?.generations
+    || savedDefault?.meta?.generations
+    || 0;
   const meta = {
     generation: lastBest?.generation ?? null,
+    generations: totalGenerations,
     winRate: lastBest?.winRate ?? null,
     lossP: lastBest?.lossP ?? null,
     variant: lastConfig?.variant ?? null,
@@ -456,9 +463,10 @@ function handleGeneration(g) {
   });
 }
 
-function handleDone({ stopped, model, best, elapsed }) {
+function handleDone({ stopped, model, best, elapsed, generationsTrained }) {
   lastModel = model;
   lastBest = best;
+  lastGenerations = generationsTrained ?? 0;
   $("elapsed").textContent = fmtTime(elapsed);
   setBar("gameBar", stopped ? 0 : 1);
   setBar("trainBar", stopped ? 0 : 1);
@@ -493,6 +501,14 @@ async function start() {
     config.hidden = savedDefault.model.hidden;
     adoptDefaultHidden(config.hidden);
   }
+  const baseGenerations = Number(
+    savedDefault?.meta?.generations
+      ?? savedDefault?.meta?.generation
+      ?? savedDefault?.model?.generations
+      ?? 0,
+  ) || 0;
+  config.startGeneration = baseGenerations;
+  lastGenerations = baseGenerations;
   lastConfig = config;
   history = [];
   lastModel = null;
@@ -514,8 +530,11 @@ async function start() {
 
   logLine(`Training ${VARIANTS[config.variant].name} · ${config.players} players · ${config.gamesPerGen} games/gen`);
   logLine(config.initialModel
-    ? `Starting weights: ${savedDefault?.storage === "bundled" ? "bundled" : "saved"} default (hidden ${config.initialModel.hidden}${savedDefault?.meta?.generation ? `, gen ${savedDefault.meta.generation}` : ""}).`
+    ? `Starting weights: ${savedDefault?.storage === "bundled" ? "bundled" : "saved"} default (hidden ${config.initialModel.hidden}${baseGenerations ? `, ${baseGenerations} generation(s) so far` : ""}).`
     : "Starting weights: random initialization.");
+  logLine(baseGenerations
+    ? `Generation counter continues at ${baseGenerations + 1}.`
+    : "Starting generation count at 1.");
   logLine(`Net ${config.hidden} hidden units · ${config.epochs} epochs · lr ${config.lr}`);
   logLine(`CPU: ${config.workers} worker thread(s) · ${navigator.hardwareConcurrency ?? 1} logical core(s).`);
   logLine(`Seat evaluation against the heuristic with ε=${config.evalEpsilon}`);
