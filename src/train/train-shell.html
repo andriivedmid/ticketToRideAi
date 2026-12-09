@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#12141a" />
+  <title>Self-play trainer — Ticket to Ride</title>
+  <!--HEAD-->
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">🧠</span>
+        <div class="brand-text">
+          <h1>Self-play trainer</h1>
+          <p>Ticket to Ride · neural nets in your browser</p>
+        </div>
+      </div>
+      <a class="btn ghost" href="./index.html">← Back to the game</a>
+    </header>
+
+    <main>
+      <aside class="panel setup">
+        <h3>Setup</h3>
+
+        <label class="full">Preset
+          <select id="cfgPreset">
+            <option value="quick">Quick test (~10 s)</option>
+            <option value="standard" selected>Standard (~1 min)</option>
+            <option value="deep">Deep run (~5–8 min)</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+
+        <div class="grid">
+          <label>Ticket set
+            <select id="cfgVariant"></select>
+          </label>
+          <label>Players
+            <select id="cfgPlayers">
+              <option>2</option><option>3</option><option>4</option><option>5</option>
+            </select>
+          </label>
+          <label>Games / gen
+            <input id="cfgGames" type="number" min="1" max="300" value="24" />
+          </label>
+          <label>Generations
+            <input id="cfgGens" type="number" min="1" max="100" value="5" />
+          </label>
+          <label>Epochs / gen
+            <input id="cfgEpochs" type="number" min="1" max="100" value="5" />
+          </label>
+          <label>Hidden units
+            <select id="cfgHidden">
+              <option>32</option><option>64</option><option selected>96</option><option>128</option>
+            </select>
+          </label>
+          <label>Batch size
+            <select id="cfgBatch">
+              <option>16</option><option selected>32</option><option>64</option>
+            </select>
+          </label>
+          <label>Learning rate
+            <input id="cfgLr" type="number" step="0.0001" min="0.00001" value="0.0015" />
+          </label>
+          <label>Explore ε
+            <input id="cfgEpsilon" type="number" step="0.01" min="0" max="1" value="0.12" />
+          </label>
+          <label>Behavior
+            <select id="cfgBehavior">
+              <option value="auto" selected>Auto: heuristic → mixed</option>
+              <option value="heuristic">Heuristic</option>
+              <option value="mixed">Mixed</option>
+              <option value="network">Network</option>
+            </select>
+          </label>
+          <label>Eval games
+            <input id="cfgEval" type="number" min="2" max="200" value="16" />
+          </label>
+          <label>Seed
+            <input id="cfgSeed" type="number" min="0" value="1234" />
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="startBtn" class="btn gold" type="button">Start training</button>
+          <button id="pauseBtn" class="btn" type="button" disabled>Pause</button>
+          <button id="stopBtn" class="btn" type="button" disabled>Stop</button>
+        </div>
+
+        <button id="downloadBtn" class="btn wide" type="button" disabled>Download model.json</button>
+        <p class="fine">Plays self-play games, labels every visited state with the expert
+           heuristic (DAgger), and trains a small policy/value network. Everything runs
+           locally — no data leaves the page.</p>
+      </aside>
+
+      <section class="run">
+        <div class="panel">
+          <div class="row">
+            <span id="phase" class="phase">Idle</span>
+            <span id="elapsed" class="elapsed">0s</span>
+          </div>
+          <div class="bar"><span id="gameBar"></span></div>
+          <div class="bar"><span id="trainBar"></span></div>
+          <div class="stats">
+            <div><label>generation</label><b id="statGen">—</b></div>
+            <div><label>samples</label><b id="statSamples">—</b></div>
+            <div><label>policy loss</label><b id="statPLoss">—</b></div>
+            <div><label>value loss</label><b id="statVLoss">—</b></div>
+            <div><label>accuracy</label><b id="statAcc">—</b></div>
+            <div><label>vs heuristic</label><b id="statWin">—</b></div>
+          </div>
+        </div>
+
+        <div class="panel chart-panel">
+          <div class="row">
+            <h3>Learning curves</h3>
+            <div class="legend">
+              <span class="win">win rate</span>
+              <span class="loss">policy loss</span>
+            </div>
+          </div>
+          <canvas id="chart" width="960" height="260"></canvas>
+        </div>
+
+        <div class="panel log-panel">
+          <h3>Log</h3>
+          <pre id="log"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!--SCRIPT-->
+</body>
+</html>

@@ -1,0 +1,2918 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#12141a" />
+  <title>Self-play trainer — Ticket to Ride</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>" />
+  <style>
+:root {
+  --bg: #101218;
+  --panel: #1c2029;
+  --panel2: #232835;
+  --line: #2b3240;
+  --text: #eae3d4;
+  --muted: #98a1b2;
+  --faint: #6b7486;
+  --gold: #e7b44c;
+  --green: #4ecb8f;
+  --red: #ff8f8f;
+}
+
+* { box-sizing: border-box; }
+
+html, body { min-height: 100%; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1100px 600px at 10% -10%, #1e2431 0%, transparent 60%),
+    radial-gradient(900px 600px at 110% 10%, #1a1e29 0%, transparent 55%),
+    var(--bg);
+  color: var(--text);
+  font: 13.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select { font: inherit; }
+a { color: inherit; text-decoration: none; }
+
+.app {
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 16px 18px 28px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.brand { display: flex; align-items: center; gap: 12px; }
+.logo {
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  font-size: 21px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #f0c46c, #c98f2c);
+  box-shadow: 0 4px 16px rgba(231, 180, 76, 0.25);
+}
+.brand h1 {
+  margin: 0;
+  font: 600 19px/1.1 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.2px;
+}
+.brand p {
+  margin: 3px 0 0;
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.topbar > a { margin-left: auto; }
+
+main {
+  display: grid;
+  grid-template-columns: 350px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.panel {
+  background: linear-gradient(180deg, rgba(35, 40, 52, 0.92), rgba(28, 32, 41, 0.94));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.panel h3 {
+  margin: 0 0 10px;
+  font-size: 10.5px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 650;
+}
+
+.setup .grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+label {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 600;
+}
+label.full { margin-bottom: 10px; }
+
+input, select {
+  width: 100%;
+  margin-top: 5px;
+  background: #12151c;
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+input:focus, select:focus { outline: none; border-color: rgba(231, 180, 76, 0.55); }
+input:disabled, select:disabled { opacity: 0.5; }
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 8px 13px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: #2b3140; border-color: #3a4354; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn.ghost { background: transparent; }
+.btn.gold {
+  background: linear-gradient(160deg, #f1c76f, #cd932e);
+  color: #241a08;
+  font-weight: 650;
+  border: none;
+  box-shadow: 0 6px 18px rgba(231, 180, 76, 0.2);
+}
+.btn.gold:hover:not(:disabled) { background: linear-gradient(160deg, #f6d084, #d79d36); }
+.btn.wide { width: 100%; margin-top: 9px; }
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.actions .btn.gold { flex: 1; }
+
+.fine {
+  margin: 11px 0 0;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.phase { font-size: 13px; font-weight: 600; }
+.elapsed { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+.bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #12151c;
+  overflow: hidden;
+  margin-top: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+.bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #c9912c, #e7b44c);
+  transition: width 0.25s ease;
+}
+.bar span.train { background: linear-gradient(90deg, #2c8f68, #4ecb8f); }
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+.stats div { min-width: 0; }
+.stats label {
+  font-size: 9px;
+  letter-spacing: 0.8px;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stats b {
+  display: block;
+  margin-top: 3px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.stats b.good { color: var(--green); }
+.stats b.warn { color: var(--gold); }
+
+.run { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.chart-panel h3 { margin: 0; }
+.legend { display: flex; gap: 12px; font-size: 10px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
+.legend .win::before { background: var(--green); }
+.legend .loss::before { background: var(--gold); }
+
+#chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 10px;
+  border-radius: 10px;
+  background: #12151c;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.log-panel pre {
+  margin: 0;
+  max-height: 190px;
+  overflow-y: auto;
+  font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.log-panel pre .err { color: var(--red); }
+
+@media (max-width: 1120px) {
+  .stats { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (max-width: 780px) {
+  main { grid-template-columns: 1fr; }
+}
+
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">🧠</span>
+        <div class="brand-text">
+          <h1>Self-play trainer</h1>
+          <p>Ticket to Ride · neural nets in your browser</p>
+        </div>
+      </div>
+      <a class="btn ghost" href="./index.html">← Back to the game</a>
+    </header>
+
+    <main>
+      <aside class="panel setup">
+        <h3>Setup</h3>
+
+        <label class="full">Preset
+          <select id="cfgPreset">
+            <option value="quick">Quick test (~10 s)</option>
+            <option value="standard" selected>Standard (~1 min)</option>
+            <option value="deep">Deep run (~5–8 min)</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+
+        <div class="grid">
+          <label>Ticket set
+            <select id="cfgVariant"></select>
+          </label>
+          <label>Players
+            <select id="cfgPlayers">
+              <option>2</option><option>3</option><option>4</option><option>5</option>
+            </select>
+          </label>
+          <label>Games / gen
+            <input id="cfgGames" type="number" min="1" max="300" value="24" />
+          </label>
+          <label>Generations
+            <input id="cfgGens" type="number" min="1" max="100" value="5" />
+          </label>
+          <label>Epochs / gen
+            <input id="cfgEpochs" type="number" min="1" max="100" value="5" />
+          </label>
+          <label>Hidden units
+            <select id="cfgHidden">
+              <option>32</option><option>64</option><option selected>96</option><option>128</option>
+            </select>
+          </label>
+          <label>Batch size
+            <select id="cfgBatch">
+              <option>16</option><option selected>32</option><option>64</option>
+            </select>
+          </label>
+          <label>Learning rate
+            <input id="cfgLr" type="number" step="0.0001" min="0.00001" value="0.0015" />
+          </label>
+          <label>Explore ε
+            <input id="cfgEpsilon" type="number" step="0.01" min="0" max="1" value="0.12" />
+          </label>
+          <label>Behavior
+            <select id="cfgBehavior">
+              <option value="auto" selected>Auto: heuristic → mixed</option>
+              <option value="heuristic">Heuristic</option>
+              <option value="mixed">Mixed</option>
+              <option value="network">Network</option>
+            </select>
+          </label>
+          <label>Eval games
+            <input id="cfgEval" type="number" min="2" max="200" value="16" />
+          </label>
+          <label>Seed
+            <input id="cfgSeed" type="number" min="0" value="1234" />
+          </label>
+        </div>
+
+        <div class="actions">
+          <button id="startBtn" class="btn gold" type="button">Start training</button>
+          <button id="pauseBtn" class="btn" type="button" disabled>Pause</button>
+          <button id="stopBtn" class="btn" type="button" disabled>Stop</button>
+        </div>
+
+        <button id="downloadBtn" class="btn wide" type="button" disabled>Download model.json</button>
+        <p class="fine">Plays self-play games, labels every visited state with the expert
+           heuristic (DAgger), and trains a small policy/value network. Everything runs
+           locally — no data leaves the page.</p>
+      </aside>
+
+      <section class="run">
+        <div class="panel">
+          <div class="row">
+            <span id="phase" class="phase">Idle</span>
+            <span id="elapsed" class="elapsed">0s</span>
+          </div>
+          <div class="bar"><span id="gameBar"></span></div>
+          <div class="bar"><span id="trainBar"></span></div>
+          <div class="stats">
+            <div><label>generation</label><b id="statGen">—</b></div>
+            <div><label>samples</label><b id="statSamples">—</b></div>
+            <div><label>policy loss</label><b id="statPLoss">—</b></div>
+            <div><label>value loss</label><b id="statVLoss">—</b></div>
+            <div><label>accuracy</label><b id="statAcc">—</b></div>
+            <div><label>vs heuristic</label><b id="statWin">—</b></div>
+          </div>
+        </div>
+
+        <div class="panel chart-panel">
+          <div class="row">
+            <h3>Learning curves</h3>
+            <div class="legend">
+              <span class="win">win rate</span>
+              <span class="loss">policy loss</span>
+            </div>
+          </div>
+          <canvas id="chart" width="960" height="260"></canvas>
+        </div>
+
+        <div class="panel log-panel">
+          <h3>Log</h3>
+          <pre id="log"></pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+(() => {
+"use strict";
+
+/* ---- src/engine/constants.js ---- */
+// Shared, rules-level constants for the USA base game.
+
+const COLORS = [
+  "red", "orange", "yellow", "green", "blue", "purple", "black", "white",
+];
+
+// Card ids 0..7 are the wagon colours above, 8 is a locomotive (wild).
+const LOCO = 8;
+const CARD_TYPES = 9;
+const GRAY = "gray";
+
+const COLOR_INDEX = Object.fromEntries(COLORS.map((c, i) => [c, i]));
+
+const START_TRAINS = 45;
+const TRAIN_CARDS_PER_COLOR = 12;
+const LOCOMOTIVES = 14;
+
+const START_HAND = 4;
+const MAX_PLAYERS = 5;
+
+// Points for claiming a route of 1..6 cars (index = length).
+const ROUTE_POINTS = [0, 1, 2, 4, 7, 10, 15];
+
+// Physical train colours for players (distinct from wagon colours).
+const PLAYER_COLORS = [
+  "#e05561", "#2ea888", "#5b6ef5", "#e2a83c", "#8e6fb8",
+];
+const PLAYER_NAMES = ["Red", "Green", "Blue", "Gold", "Purple"];
+
+// How many tickets of a single hand are encoded into an observation.
+const TICKET_SLOTS = 20;
+// Most destination tickets revealed while choosing (Mega deals 5).
+const MAX_PENDING_TICKETS = 5;
+// Keep-subset actions: bitmasks 1..(2^5 - 1).
+const KEEP_ACTION_COUNT = 31;
+
+/* ---- src/engine/map.js ---- */
+// Ticket to Ride (USA) board data.
+// City coordinates are normalised (0..1), y measured from the TOP.
+// Routes reference city indices in CITIES; parallel entries are double routes.
+const CITIES = [
+  { id: "Atlanta", name: "Atlanta", x: 0.7806, y: 0.6331 },
+  { id: "Boston", name: "Boston", x: 0.9452, y: 0.2064 },
+  { id: "Calgary", name: "Calgary", x: 0.2347, y: 0.1285 },
+  { id: "Charleston", name: "Charleston", x: 0.8719, y: 0.6436 },
+  { id: "Chicago", name: "Chicago", x: 0.6839, y: 0.4036 },
+  { id: "Dallas", name: "Dallas", x: 0.5545, y: 0.779 },
+  { id: "Denver", name: "Denver", x: 0.3903, y: 0.5489 },
+  { id: "Duluth", name: "Duluth", x: 0.5636, y: 0.3142 },
+  { id: "El Paso", name: "El Paso", x: 0.3777, y: 0.8146 },
+  { id: "Helena", name: "Helena", x: 0.3327, y: 0.3225 },
+  { id: "Houston", name: "Houston", x: 0.5954, y: 0.8371 },
+  { id: "Kansas City", name: "Kansas City", x: 0.5549, y: 0.5228 },
+  { id: "Las Vegas", name: "Las Vegas", x: 0.2075, y: 0.6645 },
+  { id: "Little Rock", name: "Little Rock", x: 0.6233, y: 0.6556 },
+  { id: "Los Angeles", name: "Los Angeles", x: 0.1447, y: 0.7497 },
+  { id: "Miami", name: "Miami", x: 0.9037, y: 0.8747 },
+  { id: "Montreal", name: "Montreal", x: 0.8754, y: 0.1223 },
+  { id: "Nashville", name: "Nashville", x: 0.731, y: 0.5814 },
+  { id: "New Orleans", name: "New Orleans", x: 0.686, y: 0.8198 },
+  { id: "New York", name: "New York", x: 0.8939, y: 0.3163 },
+  { id: "Oklahoma City", name: "Oklahoma City", x: 0.5354, y: 0.6499 },
+  { id: "Omaha", name: "Omaha", x: 0.5347, y: 0.4485 },
+  { id: "Phoenix", name: "Phoenix", x: 0.2616, y: 0.7597 },
+  { id: "Pittsburgh", name: "Pittsburgh", x: 0.8116, y: 0.3821 },
+  { id: "Portland", name: "Portland", x: 0.0823, y: 0.3095 },
+  { id: "Raleigh", name: "Raleigh", x: 0.8447, y: 0.5479 },
+  { id: "Saint Louis", name: "Saint Louis", x: 0.6383, y: 0.5254 },
+  { id: "Salt Lake City", name: "Salt Lake City", x: 0.2626, y: 0.5035 },
+  { id: "San Francisco", name: "San Francisco", x: 0.0684, y: 0.5976 },
+  { id: "Santa Fe", name: "Santa Fe", x: 0.383, y: 0.6818 },
+  { id: "Sault St. Marie", name: "Sault St. Marie", x: 0.6885, y: 0.2174 },
+  { id: "Seattle", name: "Seattle", x: 0.1036, y: 0.2331 },
+  { id: "Toronto", name: "Toronto", x: 0.7952, y: 0.2483 },
+  { id: "Vancouver", name: "Vancouver", x: 0.1081, y: 0.1542 },
+  { id: "Washington", name: "Washington", x: 0.9016, y: 0.4491 },
+  { id: "Winnipeg", name: "Winnipeg", x: 0.4534, y: 0.1447 },
+];
+
+const ROUTES = [
+  { a: 33, b: 2, len: 3, color: "gray" },
+  { a: 33, b: 31, len: 1, color: "gray" },
+  { a: 33, b: 31, len: 1, color: "gray" },
+  { a: 31, b: 2, len: 4, color: "gray" },
+  { a: 31, b: 9, len: 6, color: "yellow" },
+  { a: 31, b: 24, len: 1, color: "gray" },
+  { a: 31, b: 24, len: 1, color: "gray" },
+  { a: 24, b: 27, len: 6, color: "blue" },
+  { a: 24, b: 28, len: 5, color: "green" },
+  { a: 24, b: 28, len: 5, color: "purple" },
+  { a: 28, b: 27, len: 5, color: "orange" },
+  { a: 28, b: 27, len: 5, color: "white" },
+  { a: 28, b: 14, len: 3, color: "yellow" },
+  { a: 28, b: 14, len: 3, color: "purple" },
+  { a: 14, b: 12, len: 2, color: "gray" },
+  { a: 14, b: 22, len: 3, color: "gray" },
+  { a: 14, b: 8, len: 6, color: "black" },
+  { a: 2, b: 35, len: 6, color: "white" },
+  { a: 2, b: 9, len: 4, color: "gray" },
+  { a: 9, b: 35, len: 4, color: "blue" },
+  { a: 9, b: 27, len: 3, color: "purple" },
+  { a: 9, b: 6, len: 4, color: "green" },
+  { a: 9, b: 7, len: 6, color: "orange" },
+  { a: 9, b: 21, len: 5, color: "red" },
+  { a: 27, b: 6, len: 3, color: "red" },
+  { a: 27, b: 6, len: 3, color: "yellow" },
+  { a: 12, b: 27, len: 3, color: "orange" },
+  { a: 22, b: 6, len: 5, color: "white" },
+  { a: 22, b: 29, len: 3, color: "gray" },
+  { a: 22, b: 8, len: 3, color: "gray" },
+  { a: 35, b: 30, len: 6, color: "gray" },
+  { a: 35, b: 7, len: 4, color: "black" },
+  { a: 7, b: 30, len: 3, color: "gray" },
+  { a: 7, b: 32, len: 6, color: "purple" },
+  { a: 7, b: 4, len: 3, color: "red" },
+  { a: 7, b: 21, len: 2, color: "gray" },
+  { a: 7, b: 21, len: 2, color: "gray" },
+  { a: 21, b: 4, len: 4, color: "blue" },
+  { a: 21, b: 11, len: 1, color: "gray" },
+  { a: 21, b: 11, len: 1, color: "gray" },
+  { a: 11, b: 26, len: 2, color: "blue" },
+  { a: 11, b: 26, len: 2, color: "purple" },
+  { a: 11, b: 20, len: 2, color: "gray" },
+  { a: 11, b: 20, len: 2, color: "gray" },
+  { a: 20, b: 13, len: 2, color: "gray" },
+  { a: 20, b: 5, len: 2, color: "gray" },
+  { a: 20, b: 5, len: 2, color: "gray" },
+  { a: 5, b: 13, len: 2, color: "gray" },
+  { a: 5, b: 10, len: 1, color: "gray" },
+  { a: 5, b: 10, len: 1, color: "gray" },
+  { a: 10, b: 18, len: 2, color: "gray" },
+  { a: 8, b: 10, len: 6, color: "green" },
+  { a: 8, b: 5, len: 4, color: "red" },
+  { a: 8, b: 20, len: 5, color: "yellow" },
+  { a: 8, b: 29, len: 2, color: "gray" },
+  { a: 29, b: 20, len: 3, color: "blue" },
+  { a: 20, b: 6, len: 4, color: "red" },
+  { a: 29, b: 6, len: 2, color: "gray" },
+  { a: 6, b: 11, len: 4, color: "black" },
+  { a: 6, b: 11, len: 4, color: "orange" },
+  { a: 6, b: 21, len: 4, color: "purple" },
+  { a: 18, b: 15, len: 6, color: "red" },
+  { a: 18, b: 0, len: 4, color: "orange" },
+  { a: 18, b: 0, len: 4, color: "yellow" },
+  { a: 18, b: 13, len: 3, color: "green" },
+  { a: 13, b: 17, len: 3, color: "white" },
+  { a: 13, b: 26, len: 2, color: "gray" },
+  { a: 26, b: 17, len: 2, color: "gray" },
+  { a: 26, b: 23, len: 5, color: "green" },
+  { a: 26, b: 4, len: 2, color: "green" },
+  { a: 26, b: 4, len: 2, color: "white" },
+  { a: 4, b: 23, len: 3, color: "black" },
+  { a: 4, b: 23, len: 3, color: "orange" },
+  { a: 4, b: 32, len: 4, color: "white" },
+  { a: 30, b: 16, len: 5, color: "black" },
+  { a: 32, b: 16, len: 3, color: "gray" },
+  { a: 30, b: 32, len: 2, color: "gray" },
+  { a: 32, b: 23, len: 2, color: "gray" },
+  { a: 23, b: 19, len: 2, color: "white" },
+  { a: 23, b: 19, len: 2, color: "green" },
+  { a: 23, b: 34, len: 2, color: "gray" },
+  { a: 23, b: 25, len: 2, color: "gray" },
+  { a: 17, b: 25, len: 3, color: "black" },
+  { a: 17, b: 0, len: 1, color: "gray" },
+  { a: 17, b: 23, len: 4, color: "yellow" },
+  { a: 0, b: 15, len: 5, color: "blue" },
+  { a: 0, b: 3, len: 2, color: "gray" },
+  { a: 0, b: 25, len: 2, color: "gray" },
+  { a: 0, b: 25, len: 2, color: "gray" },
+  { a: 3, b: 15, len: 4, color: "purple" },
+  { a: 25, b: 3, len: 2, color: "gray" },
+  { a: 25, b: 34, len: 2, color: "gray" },
+  { a: 25, b: 34, len: 2, color: "gray" },
+  { a: 34, b: 19, len: 2, color: "orange" },
+  { a: 34, b: 19, len: 2, color: "black" },
+  { a: 19, b: 1, len: 2, color: "yellow" },
+  { a: 19, b: 1, len: 2, color: "red" },
+  { a: 19, b: 16, len: 3, color: "blue" },
+  { a: 1, b: 16, len: 2, color: "gray" },
+  { a: 1, b: 16, len: 2, color: "gray" },
+];
+
+const TICKETS = [
+  { a: 14, b: 19, points: 21 },
+  { a: 7, b: 10, points: 8 },
+  { a: 30, b: 17, points: 8 },
+  { a: 19, b: 0, points: 6 },
+  { a: 24, b: 17, points: 17 },
+  { a: 33, b: 16, points: 20 },
+  { a: 7, b: 8, points: 10 },
+  { a: 32, b: 15, points: 10 },
+  { a: 24, b: 22, points: 11 },
+  { a: 5, b: 19, points: 11 },
+  { a: 2, b: 27, points: 7 },
+  { a: 2, b: 22, points: 13 },
+  { a: 14, b: 15, points: 20 },
+  { a: 35, b: 13, points: 11 },
+  { a: 28, b: 0, points: 17 },
+  { a: 11, b: 10, points: 5 },
+  { a: 14, b: 4, points: 16 },
+  { a: 6, b: 23, points: 11 },
+  { a: 4, b: 29, points: 9 },
+  { a: 33, b: 29, points: 13 },
+  { a: 1, b: 15, points: 12 },
+  { a: 4, b: 18, points: 7 },
+  { a: 16, b: 0, points: 9 },
+  { a: 31, b: 19, points: 22 },
+  { a: 6, b: 8, points: 4 },
+  { a: 9, b: 14, points: 8 },
+  { a: 35, b: 10, points: 12 },
+  { a: 16, b: 18, points: 13 },
+  { a: 30, b: 20, points: 9 },
+  { a: 31, b: 14, points: 9 },
+];
+
+const CITY_INDEX = Object.fromEntries(CITIES.map((c, i) => [c.name, i]));
+
+/* ---- src/engine/tickets.js ---- */
+// Destination tickets for the USA board and its official variants.
+// Generated by scripts/gen-tickets.mjs from LibreLine's USA map definition
+// (compatible with the official digital edition). Do not edit by hand.
+
+const TICKETS_USA = [
+  { a: 35, b: 13, points: 11 },
+  { a: 35, b: 10, points: 12 },
+  { a: 33, b: 29, points: 13 },
+  { a: 33, b: 16, points: 20 },
+  { a: 32, b: 15, points: 10 },
+  { a: 31, b: 19, points: 22 },
+  { a: 31, b: 14, points: 9 },
+  { a: 30, b: 20, points: 9 },
+  { a: 30, b: 17, points: 8 },
+  { a: 28, b: 0, points: 17 },
+  { a: 24, b: 22, points: 11 },
+  { a: 24, b: 17, points: 17 },
+  { a: 19, b: 0, points: 6 },
+  { a: 16, b: 18, points: 13 },
+  { a: 16, b: 0, points: 9 },
+  { a: 14, b: 19, points: 21 },
+  { a: 14, b: 15, points: 20 },
+  { a: 14, b: 4, points: 16 },
+  { a: 11, b: 10, points: 5 },
+  { a: 9, b: 14, points: 8 },
+  { a: 7, b: 8, points: 10 },
+  { a: 6, b: 8, points: 4 },
+  { a: 6, b: 23, points: 11 },
+  { a: 7, b: 10, points: 8 },
+  { a: 4, b: 29, points: 9 },
+  { a: 4, b: 18, points: 7 },
+  { a: 5, b: 19, points: 11 },
+  { a: 1, b: 15, points: 12 },
+  { a: 2, b: 22, points: 13 },
+  { a: 2, b: 27, points: 7 },
+];
+
+const TICKETS_1910 = [
+  { a: 2, b: 17, points: 14 },
+  { a: 4, b: 0, points: 5 },
+  { a: 4, b: 1, points: 7 },
+  { a: 4, b: 19, points: 5 },
+  { a: 6, b: 26, points: 6 },
+  { a: 7, b: 5, points: 7 },
+  { a: 10, b: 34, points: 10 },
+  { a: 11, b: 1, points: 11 },
+  { a: 12, b: 15, points: 21 },
+  { a: 12, b: 19, points: 19 },
+  { a: 14, b: 0, points: 15 },
+  { a: 14, b: 2, points: 12 },
+  { a: 14, b: 20, points: 9 },
+  { a: 16, b: 5, points: 13 },
+  { a: 16, b: 25, points: 7 },
+  { a: 17, b: 19, points: 6 },
+  { a: 19, b: 15, points: 10 },
+  { a: 21, b: 18, points: 8 },
+  { a: 23, b: 18, points: 8 },
+  { a: 22, b: 1, points: 19 },
+  { a: 24, b: 10, points: 16 },
+  { a: 24, b: 23, points: 19 },
+  { a: 27, b: 4, points: 11 },
+  { a: 27, b: 11, points: 7 },
+  { a: 28, b: 30, points: 17 },
+  { a: 28, b: 34, points: 21 },
+  { a: 30, b: 15, points: 12 },
+  { a: 31, b: 12, points: 10 },
+  { a: 31, b: 20, points: 14 },
+  { a: 26, b: 15, points: 8 },
+  { a: 32, b: 3, points: 6 },
+  { a: 33, b: 6, points: 11 },
+  { a: 33, b: 7, points: 13 },
+  { a: 34, b: 0, points: 4 },
+  { a: 35, b: 29, points: 10 },
+];
+
+// Mega game = 30 USA tickets (four at their 1910-revised values) + 35 1910
+// tickets + the 4 Mystery Train tickets.
+const TICKETS_MEGA = [
+  { a: 1, b: 15, points: 12 },
+  { a: 2, b: 22, points: 13 },
+  { a: 2, b: 27, points: 7 },
+  { a: 4, b: 29, points: 9 },
+  { a: 4, b: 18, points: 7 },
+  { a: 5, b: 19, points: 11 },
+  { a: 6, b: 8, points: 4 },
+  { a: 6, b: 23, points: 11 },
+  { a: 7, b: 10, points: 8 },
+  { a: 7, b: 8, points: 10 },
+  { a: 9, b: 14, points: 8 },
+  { a: 11, b: 10, points: 5 },
+  { a: 14, b: 4, points: 16 },
+  { a: 14, b: 15, points: 19 },
+  { a: 14, b: 19, points: 20 },
+  { a: 16, b: 0, points: 9 },
+  { a: 16, b: 18, points: 13 },
+  { a: 19, b: 0, points: 6 },
+  { a: 24, b: 17, points: 17 },
+  { a: 24, b: 22, points: 11 },
+  { a: 28, b: 0, points: 17 },
+  { a: 30, b: 17, points: 8 },
+  { a: 30, b: 20, points: 8 },
+  { a: 31, b: 14, points: 9 },
+  { a: 31, b: 19, points: 20 },
+  { a: 32, b: 15, points: 10 },
+  { a: 33, b: 16, points: 20 },
+  { a: 33, b: 29, points: 13 },
+  { a: 35, b: 10, points: 12 },
+  { a: 35, b: 13, points: 11 },
+  { a: 1, b: 34, points: 4 },
+  { a: 2, b: 17, points: 14 },
+  { a: 4, b: 0, points: 5 },
+  { a: 4, b: 1, points: 7 },
+  { a: 4, b: 19, points: 5 },
+  { a: 6, b: 26, points: 6 },
+  { a: 7, b: 5, points: 7 },
+  { a: 10, b: 34, points: 10 },
+  { a: 11, b: 1, points: 11 },
+  { a: 12, b: 15, points: 21 },
+  { a: 12, b: 19, points: 19 },
+  { a: 14, b: 0, points: 15 },
+  { a: 14, b: 2, points: 12 },
+  { a: 14, b: 20, points: 9 },
+  { a: 16, b: 4, points: 7 },
+  { a: 16, b: 5, points: 13 },
+  { a: 16, b: 25, points: 7 },
+  { a: 17, b: 19, points: 6 },
+  { a: 19, b: 15, points: 10 },
+  { a: 21, b: 18, points: 8 },
+  { a: 23, b: 18, points: 8 },
+  { a: 22, b: 1, points: 19 },
+  { a: 24, b: 10, points: 16 },
+  { a: 24, b: 23, points: 19 },
+  { a: 27, b: 4, points: 11 },
+  { a: 27, b: 11, points: 7 },
+  { a: 28, b: 30, points: 17 },
+  { a: 28, b: 34, points: 21 },
+  { a: 30, b: 15, points: 12 },
+  { a: 31, b: 12, points: 10 },
+  { a: 31, b: 20, points: 14 },
+  { a: 26, b: 15, points: 8 },
+  { a: 32, b: 3, points: 6 },
+  { a: 33, b: 6, points: 11 },
+  { a: 33, b: 7, points: 13 },
+  { a: 33, b: 24, points: 2 },
+  { a: 34, b: 0, points: 4 },
+  { a: 35, b: 21, points: 6 },
+  { a: 35, b: 29, points: 10 },
+];
+
+// Big Cities: 35 tickets that touch Chicago, Dallas, Houston, Los Angeles,
+// Miami, New York or Seattle.
+const TICKETS_BIG_CITIES = [
+  { a: 1, b: 15, points: 12 },
+  { a: 4, b: 0, points: 5 },
+  { a: 4, b: 1, points: 7 },
+  { a: 4, b: 18, points: 7 },
+  { a: 4, b: 19, points: 5 },
+  { a: 4, b: 29, points: 9 },
+  { a: 5, b: 19, points: 11 },
+  { a: 7, b: 5, points: 7 },
+  { a: 7, b: 10, points: 8 },
+  { a: 9, b: 14, points: 8 },
+  { a: 10, b: 34, points: 10 },
+  { a: 11, b: 10, points: 5 },
+  { a: 12, b: 15, points: 21 },
+  { a: 12, b: 19, points: 19 },
+  { a: 14, b: 0, points: 15 },
+  { a: 14, b: 2, points: 12 },
+  { a: 14, b: 4, points: 16 },
+  { a: 14, b: 15, points: 19 },
+  { a: 14, b: 19, points: 20 },
+  { a: 14, b: 20, points: 9 },
+  { a: 16, b: 4, points: 7 },
+  { a: 16, b: 5, points: 13 },
+  { a: 17, b: 19, points: 6 },
+  { a: 19, b: 0, points: 6 },
+  { a: 19, b: 15, points: 10 },
+  { a: 24, b: 10, points: 16 },
+  { a: 27, b: 4, points: 11 },
+  { a: 30, b: 15, points: 12 },
+  { a: 31, b: 12, points: 10 },
+  { a: 31, b: 14, points: 9 },
+  { a: 31, b: 19, points: 20 },
+  { a: 31, b: 20, points: 14 },
+  { a: 26, b: 15, points: 8 },
+  { a: 32, b: 15, points: 10 },
+  { a: 35, b: 10, points: 12 },
+];
+
+const VARIANTS = {
+  usa: {
+    id: "usa",
+    name: "USA",
+    tagline: "The original 30 tickets.",
+    deal: 3, keepMin: 2,
+    drawCount: 3, keepDrawMin: 1,
+    longestBonus: true, globetrotterBonus: false,
+    tickets: TICKETS_USA,
+  },
+  "1910": {
+    id: "1910",
+    name: "USA 1910",
+    tagline: "35 new tickets and the Globetrotter bonus.",
+    deal: 3, keepMin: 2,
+    drawCount: 3, keepDrawMin: 1,
+    longestBonus: false, globetrotterBonus: true,
+    tickets: TICKETS_1910,
+  },
+  bigcities: {
+    id: "bigcities",
+    name: "Big Cities",
+    tagline: "35 tickets, all touching a major hub. No bonuses.",
+    deal: 4, keepMin: 2,
+    drawCount: 4, keepDrawMin: 1,
+    longestBonus: false, globetrotterBonus: false,
+    tickets: TICKETS_BIG_CITIES,
+  },
+  mega: {
+    id: "mega",
+    name: "Mega Game",
+    tagline: "All 69 tickets, both bonus cards.",
+    deal: 5, keepMin: 3,
+    drawCount: 4, keepDrawMin: 1,
+    longestBonus: true, globetrotterBonus: true,
+    tickets: TICKETS_MEGA,
+  },
+};
+
+const VARIANT_ORDER = ["usa", "1910", "bigcities", "mega"];
+
+/* ---- src/engine/game.js ---- */
+// Pure, deterministic rules engine for Ticket to Ride (USA + 1910 variants).
+//
+// The engine is the single source of truth for the browser UI *and* for AI
+// self-play. Every action is applied to a cloned state, so callers can branch,
+// search or record trajectories without defensive copying.
+//
+// Hidden information (other hands, deck order, ticket deck) lives in the state
+// too. `encode.js` decides what a policy is allowed to see.
+
+
+
+
+
+/* ------------------------------------------------------------------ */
+/* Action space (fixed size, independent of state)                     */
+/* ------------------------------------------------------------------ */
+
+const A_FACEUP = 0;                       // +0..4 face-up slot
+const A_DECK = 5;                         // blind draw
+const A_CLAIM = 6;                        // + route index
+const A_TICKETS = A_CLAIM + ROUTES.length; // draw destination tickets
+const A_KEEP = A_TICKETS + 1;             // + (mask-1), mask 1..31
+const ACTION_COUNT = A_KEEP + KEEP_ACTION_COUNT;
+
+function actionToIndex(a) {
+  switch (a.type) {
+    case "faceUp": return A_FACEUP + a.slot;
+    case "deck": return A_DECK;
+    case "route": return A_CLAIM + a.route;
+    case "tickets": return A_TICKETS;
+    case "keep": return A_KEEP + (a.mask - 1);
+    default: throw new Error(`unknown action ${a.type}`);
+  }
+}
+
+function indexToAction(i) {
+  if (i < A_DECK) return { type: "faceUp", slot: i };
+  if (i === A_DECK) return { type: "deck" };
+  if (i < A_TICKETS) return { type: "route", route: i - A_CLAIM };
+  if (i === A_TICKETS) return { type: "tickets" };
+  return { type: "keep", mask: i - A_KEEP + 1 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+function nextFloat(s) {
+  s.rngState = (s.rngState + 0x6d2b79f5) >>> 0;
+  let t = s.rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function shuffle(arr, s) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextFloat(s) * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function popcount(n) {
+  let c = 0;
+  while (n) { c += n & 1; n >>= 1; }
+  return c;
+}
+
+// Routes that share the same unordered city pair are double routes.
+const PAIR_KEY = ROUTES.map((r) => `${Math.min(r.a, r.b)}-${Math.max(r.a, r.b)}`);
+const PARALLEL = ROUTES.map((_, i) => {
+  const out = [];
+  for (let j = 0; j < ROUTES.length; j++) {
+    if (j !== i && PAIR_KEY[j] === PAIR_KEY[i]) out.push(j);
+  }
+  return out;
+});
+
+
+/* ------------------------------------------------------------------ */
+/* Deck factory                                                        */
+/* ------------------------------------------------------------------ */
+
+function buildTrainDeck() {
+  const deck = [];
+  for (let c = 0; c < COLORS.length; c++) {
+    for (let i = 0; i < TRAIN_CARDS_PER_COLOR; i++) deck.push(c);
+  }
+  for (let i = 0; i < LOCOMOTIVES; i++) deck.push(LOCO);
+  return deck;
+}
+
+function drawCard(s) {
+  if (s.deck.length === 0) {
+    if (s.discard.length === 0) return null;
+    s.deck = s.discard;
+    s.discard = [];
+    shuffle(s.deck, s);
+  }
+  return s.deck.pop();
+}
+
+function refillFaceUp(s) {
+  while (s.faceUp.length < 5) {
+    const c = drawCard(s);
+    if (c === null) break;
+    s.faceUp.push(c);
+  }
+  // Three or more face-up locomotives: discard the row and deal a new one.
+  let guard = 0;
+  while (s.faceUp.filter((c) => c === LOCO).length >= 3 && guard++ < 12) {
+    s.discard.push(...s.faceUp);
+    s.faceUp.length = 0;
+    while (s.faceUp.length < 5) {
+      const c = drawCard(s);
+      if (c === null) break;
+      s.faceUp.push(c);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Game creation                                                       */
+/* ------------------------------------------------------------------ */
+
+function createGame(opts = {}) {
+  const numPlayers = Math.max(2, Math.min(5, opts.numPlayers ?? 2));
+  const seed = (opts.seed ?? (Date.now() >>> 0)) >>> 0;
+  const variant = VARIANTS[opts.variant] ? opts.variant : "usa";
+  const rules = VARIANTS[variant];
+  const s = {
+    version: 1,
+    seed,
+    rngState: seed >>> 0,
+    numPlayers,
+    variant,
+    rules,
+    players: [],
+    current: 0,
+    phase: "draft",          // draft | main | drawing | tickets | gameover
+    draftIdx: 0,
+    deck: [],
+    discard: [],
+    faceUp: [],
+    ticketDeck: [],
+    claimed: new Array(ROUTES.length).fill(-1),
+    draftHands: [],
+    pendingTickets: null,
+    drawn: 0,
+    turn: 0,
+    endTriggered: false,
+    remainingTurns: 0,
+    log: [],
+    results: null,
+  };
+
+  s.deck = shuffle(buildTrainDeck(), s);
+
+  for (let i = 0; i < numPlayers; i++) {
+    // Official mulligan: redraw a starting hand containing 3+ locomotives.
+    let hand;
+    let guard = 0;
+    do {
+      hand = new Array(CARD_TYPES).fill(0);
+      for (let k = 0; k < START_HAND; k++) {
+        const c = drawCard(s);
+        if (c === null) break;
+        hand[c]++;
+      }
+      if (hand[LOCO] < 3) break;
+      for (let k = 0; k < CARD_TYPES; k++) s.discard.push(...Array(hand[k]).fill(k));
+      guard++;
+    } while (guard < 8);
+
+    s.players.push({
+      index: i,
+      name: opts.names?.[i] ?? `${PLAYER_NAMES[i]} Line`,
+      isAI: opts.isAI?.[i] ?? true,
+      color: PLAYER_COLORS[i],
+      trains: START_TRAINS,
+      score: 0,
+      hand,
+      tickets: [],
+    });
+  }
+
+  for (let i = 0; i < 5; i++) {
+    const c = drawCard(s);
+    if (c !== null) s.faceUp.push(c);
+  }
+  refillFaceUp(s);
+
+  const ticketPool = shuffle(rules.tickets.map((t) => ({ ...t })), s);
+  s.draftHands = s.players.map(() => ticketPool.splice(0, rules.deal));
+  s.ticketDeck = ticketPool;
+
+  s.pendingTickets = s.draftHands[0];
+  log(s, "draft", `${rules.name}: each player keeps at least ${rules.keepMin} of ${rules.deal} tickets.`);
+  return s;
+}
+
+/* ------------------------------------------------------------------ */
+/* Clone                                                               */
+/* ------------------------------------------------------------------ */
+
+function cloneState(s) {
+  return {
+    ...s,
+    players: s.players.map((p) => ({
+      ...p,
+      hand: p.hand.slice(),
+      tickets: p.tickets.map((t) => ({ ...t })),
+    })),
+    deck: s.deck.slice(),
+    discard: s.discard.slice(),
+    faceUp: s.faceUp.slice(),
+    ticketDeck: s.ticketDeck.slice(),
+    claimed: s.claimed.slice(),
+    draftHands: s.draftHands.map((h) => h.map((t) => ({ ...t }))),
+    pendingTickets: s.pendingTickets ? s.pendingTickets.map((t) => ({ ...t })) : null,
+    log: s.log.slice(-120),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Queries                                                             */
+/* ------------------------------------------------------------------ */
+
+function log(s, kind, msg, player = s.current) {
+  s.log.push({ kind, msg, player, turn: s.turn });
+}
+
+function currentPlayer(s) {
+  return s.players[s.current];
+}
+
+function routeLabel(i) {
+  const r = ROUTES[i];
+  return `${CITIES[r.a].name} – ${CITIES[r.b].name}`;
+}
+
+function paymentFor(s, playerIdx, routeIdx) {
+  const p = s.players[playerIdx];
+  const route = ROUTES[routeIdx];
+  const hand = p.hand;
+  if (route.color === GRAY) {
+    // Gray routes accept any single colour; spend the colour we hold most of.
+    let best = -1;
+    let bestColor = 0;
+    for (let c = 0; c < COLORS.length; c++) {
+      const use = Math.min(hand[c], route.len);
+      if (hand[c] + hand[LOCO] >= route.len && use > best) { best = use; bestColor = c; }
+    }
+    if (best < 0) return null;
+    return { color: bestColor, colorCards: best, locos: route.len - best };
+  }
+  const c = COLOR_INDEX[route.color];
+  if (hand[c] + hand[LOCO] < route.len) return null;
+  const colorCards = Math.min(hand[c], route.len);
+  return { color: c, colorCards, locos: route.len - colorCards };
+}
+
+function canClaim(s, playerIdx, routeIdx) {
+  const p = s.players[playerIdx];
+  const route = ROUTES[routeIdx];
+  if (routeIdx < 0 || routeIdx >= ROUTES.length) return false;
+  if (s.claimed[routeIdx] !== -1) return false;
+  if (p.trains < route.len) return false;
+  // With 2-3 players only one route of a double may be used.
+  if (s.numPlayers <= 3) {
+    for (const j of PARALLEL[routeIdx]) {
+      if (s.claimed[j] !== -1) return false;
+    }
+  }
+  return paymentFor(s, playerIdx, routeIdx) !== null;
+}
+
+function legalActions(s) {
+  const out = [];
+  if (s.phase === "gameover") return out;
+
+  if (s.phase === "draft" || s.phase === "tickets") {
+    const pending = s.pendingTickets ?? [];
+    const min = s.phase === "draft" ? s.rules.keepMin : s.rules.keepDrawMin;
+    const limit = 1 << pending.length;
+    for (let mask = 1; mask < limit; mask++) {
+      if (popcount(mask) >= min) out.push({ type: "keep", mask });
+    }
+    return out;
+  }
+
+  if (s.phase === "main") {
+    for (let r = 0; r < ROUTES.length; r++) {
+      if (canClaim(s, s.current, r)) out.push({ type: "route", route: r });
+    }
+    if (s.ticketDeck.length > 0) out.push({ type: "tickets" });
+  }
+
+  for (let i = 0; i < s.faceUp.length; i++) {
+    // A face-up locomotive is the only card you may draw that turn.
+    if (s.drawn === 0 || s.faceUp[i] !== LOCO) out.push({ type: "faceUp", slot: i });
+  }
+  if (s.deck.length > 0 || s.discard.length > 0) out.push({ type: "deck" });
+  return out;
+}
+
+function actionMask(s) {
+  const mask = new Uint8Array(ACTION_COUNT);
+  for (const a of legalActions(s)) mask[actionToIndex(a)] = 1;
+  return mask;
+}
+
+/* ------------------------------------------------------------------ */
+/* Connectivity                                                        */
+/* ------------------------------------------------------------------ */
+
+function playerAdjacency(s, playerIdx) {
+  const adj = Array.from({ length: CITIES.length }, () => []);
+  for (let i = 0; i < ROUTES.length; i++) {
+    if (s.claimed[i] !== playerIdx) continue;
+    adj[ROUTES[i].a].push(ROUTES[i].b);
+    adj[ROUTES[i].b].push(ROUTES[i].a);
+  }
+  return adj;
+}
+
+function isConnected(s, playerIdx, a, b, adj = playerAdjacency(s, playerIdx)) {
+  if (a === b) return true;
+  const seen = new Uint8Array(CITIES.length);
+  const stack = [a];
+  seen[a] = 1;
+  while (stack.length) {
+    const c = stack.pop();
+    if (c === b) return true;
+    for (const n of adj[c]) {
+      if (!seen[n]) { seen[n] = 1; stack.push(n); }
+    }
+  }
+  return false;
+}
+
+// Longest continuous path of train cars for a player, using each route once.
+// The board is sparse (<=45 claimed routes) so an edge-DFS is fast in practice.
+function longestTrail(s, playerIdx, expansionCap = 4_000_000) {
+  const adj = Array.from({ length: CITIES.length }, () => []);
+  for (let i = 0; i < ROUTES.length; i++) {
+    if (s.claimed[i] !== playerIdx) continue;
+    const r = ROUTES[i];
+    adj[r.a].push([r.b, r.len, i]);
+    adj[r.b].push([r.a, r.len, i]);
+  }
+  const used = new Uint8Array(ROUTES.length);
+  let best = 0;
+  let expansions = 0;
+  let aborted = false;
+
+  function dfs(city, depth) {
+    if (depth > best) best = depth;
+    if (aborted) return;
+    if (++expansions > expansionCap) { aborted = true; return; }
+    for (const [to, len, id] of adj[city]) {
+      if (used[id]) continue;
+      used[id] = 1;
+      dfs(to, depth + len);
+      used[id] = 0;
+      if (aborted) return;
+    }
+  }
+
+  for (let c = 0; c < CITIES.length; c++) {
+    if (adj[c].length === 0) continue;
+    dfs(c, 0);
+    if (aborted) break;
+  }
+  return best;
+}
+
+function ticketStatus(s, playerIdx, adj = playerAdjacency(s, playerIdx)) {
+  return s.players[playerIdx].tickets.map((t) => ({
+    ...t,
+    completed: isConnected(s, playerIdx, t.a, t.b, adj),
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Turn flow                                                           */
+/* ------------------------------------------------------------------ */
+
+function finishGame(s) {
+  const results = [];
+  let maxLongest = 0;
+  for (let i = 0; i < s.numPlayers; i++) {
+    const p = s.players[i];
+    const adj = playerAdjacency(s, i);
+    let ticketPoints = 0;
+    let completedCount = 0;
+    const completed = p.tickets.map((t) => {
+      const ok = isConnected(s, i, t.a, t.b, adj);
+      if (ok) completedCount++;
+      ticketPoints += ok ? t.points : -t.points;
+      return ok;
+    });
+    const longest = longestTrail(s, i);
+    maxLongest = Math.max(maxLongest, longest);
+    results.push({
+      player: i,
+      routePoints: p.score,
+      ticketPoints,
+      ticketsTotal: p.tickets.length,
+      completedCount,
+      longest,
+      longestBonus: 0,
+      globetrotterBonus: 0,
+      bonus: 0,
+      total: p.score + ticketPoints,
+      completed,
+    });
+  }
+  const rules = s.rules ?? VARIANTS.usa;
+  if (rules.longestBonus && maxLongest > 0) {
+    for (const r of results) {
+      if (r.longest === maxLongest) { r.longestBonus = 10; r.total += 10; }
+    }
+  }
+  if (rules.globetrotterBonus) {
+    const maxCompleted = Math.max(...results.map((r) => r.completedCount));
+    if (maxCompleted > 0) {
+      for (const r of results) {
+        if (r.completedCount === maxCompleted) { r.globetrotterBonus = 15; r.total += 15; }
+      }
+    }
+  }
+  for (const r of results) r.bonus = r.longestBonus + r.globetrotterBonus;
+  let bestTotal = -Infinity;
+  for (const r of results) bestTotal = Math.max(bestTotal, r.total);
+  s.results = results;
+  s.winner = results.filter((r) => r.total === bestTotal).map((r) => r.player);
+  s.phase = "gameover";
+  log(s, "end", `Game over. Winner: ${s.winner.map((i) => s.players[i].name).join(", ")}.`);
+}
+
+function endTurn(s, depth = 0) {
+  const p = s.players[s.current];
+  const wasTriggered = s.endTriggered;
+  if (!wasTriggered && p.trains <= 2) {
+    s.endTriggered = true;
+    s.remainingTurns = s.numPlayers - 1;
+    log(s, "end", `${p.name} is down to ${p.trains} trains — final round.`, s.current);
+  }
+  s.current = (s.current + 1) % s.numPlayers;
+  s.drawn = 0;
+  s.phase = "main";
+  s.pendingTickets = null;
+  s.turn++;
+  if (wasTriggered) {
+    s.remainingTurns--;
+    if (s.remainingTurns <= 0) { finishGame(s); return; }
+  }
+  ensureProgress(s, depth + 1);
+}
+
+// If a player has no legal action (e.g. only the drawing half of a turn is
+// left but deck, discard and face-up row are empty), their turn ends.
+// `depth` stops the chain when every remaining player is stuck.
+function ensureProgress(s, depth = 0) {
+  if (depth > s.numPlayers + 2) return;
+  if (s.phase === "main" || s.phase === "drawing") {
+    if (legalActions(s).length === 0) endTurn(s, depth);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Action application                                                  */
+/* ------------------------------------------------------------------ */
+
+function applyAction(state, action) {
+  const s = cloneState(state);
+  applyActionInPlace(s, action);
+  return s;
+}
+
+function applyActionInPlace(s, action) {
+  if (s.phase === "gameover") throw new Error("game is over");
+  const actor = s.phase === "draft" ? s.draftIdx : s.current;
+  const p = s.players[actor];
+
+  switch (action.type) {
+    case "faceUp": {
+      const card = s.faceUp[action.slot];
+      if (card === undefined) throw new Error("bad face-up slot");
+      if (s.drawn > 0 && card === LOCO) throw new Error("loco can only be the first draw");
+      s.faceUp.splice(action.slot, 1);
+      p.hand[card]++;
+      log(s, "draw", `${p.name} takes a ${card === LOCO ? "locomotive" : COLORS[card]} card.`, actor);
+      refillFaceUp(s);
+      if (card === LOCO) { endTurn(s); }
+      else {
+        s.drawn++;
+        if (s.drawn >= 2) endTurn(s); else s.phase = "drawing";
+      }
+      break;
+    }
+    case "deck": {
+      const card = drawCard(s);
+      if (card === null) throw new Error("deck empty");
+      p.hand[card]++;
+      log(s, "draw", `${p.name} draws blind.`, actor);
+      s.drawn++;
+      if (s.drawn >= 2) endTurn(s); else s.phase = "drawing";
+      break;
+    }
+    case "route": {
+      const r = action.route;
+      if (!canClaim(s, actor, r)) throw new Error("cannot claim route");
+      const route = ROUTES[r];
+      const pay = paymentFor(s, actor, r);
+      p.hand[pay.color] -= pay.colorCards;
+      p.hand[LOCO] -= pay.locos;
+      for (let k = 0; k < pay.colorCards; k++) s.discard.push(pay.color);
+      for (let k = 0; k < pay.locos; k++) s.discard.push(LOCO);
+      s.claimed[r] = actor;
+      p.trains -= route.len;
+      p.score += ROUTE_POINTS[route.len];
+      log(s, "claim", `${p.name} claims ${routeLabel(r)} (${route.len}, ${route.color}) +${ROUTE_POINTS[route.len]}.`, actor);
+      endTurn(s);
+      break;
+    }
+    case "tickets": {
+      if (s.phase !== "main" || s.ticketDeck.length === 0) throw new Error("cannot draw tickets");
+      const n = Math.min(s.rules.drawCount, s.ticketDeck.length);
+      s.pendingTickets = s.ticketDeck.splice(0, n).map((t) => ({ ...t }));
+      s.phase = "tickets";
+      log(s, "tickets", `${p.name} draws ${n} destination tickets.`, actor);
+      break;
+    }
+    case "keep": {
+      const pending = s.pendingTickets ?? [];
+      const mask = action.mask;
+      if (mask <= 0 || mask >= (1 << pending.length)) throw new Error("bad ticket mask");
+      const min = s.phase === "draft" ? s.rules.keepMin : s.rules.keepDrawMin;
+      if (popcount(mask) < min) throw new Error("must keep enough tickets");
+      const kept = [];
+      for (let i = 0; i < pending.length; i++) {
+        if (mask & (1 << i)) kept.push(pending[i]);
+        // Returned tickets go under the deck, as in the official rules.
+        else s.ticketDeck.push(pending[i]);
+      }
+      p.tickets.push(...kept.map((t) => ({ ...t })));
+      log(s, "tickets", `${p.name} keeps ${kept.length} destination ticket(s).`, actor);
+
+      if (s.phase === "draft") {
+        s.draftIdx++;
+        if (s.draftIdx >= s.numPlayers) {
+          s.phase = "main";
+          s.pendingTickets = null;
+          s.draftHands = [];
+          log(s, "start", "All tickets chosen — the game begins.", actor);
+          ensureProgress(s);
+        } else {
+          s.pendingTickets = s.draftHands[s.draftIdx];
+        }
+      } else {
+        endTurn(s);
+      }
+      break;
+    }
+    default:
+      throw new Error(`unknown action ${action.type}`);
+  }
+
+  if (s.phase !== "gameover") ensureProgress(s);
+}
+
+function isTerminal(s) {
+  return s.phase === "gameover";
+}
+
+// Reward from `playerIdx`'s perspective, roughly in [-1, 1].
+function rewardFor(s, playerIdx) {
+  if (!s.results) return 0;
+  const me = s.results[playerIdx];
+  const ranked = [...s.results].sort((a, b) => b.total - a.total);
+  const place = ranked.findIndex((r) => r.player === playerIdx);
+  if (s.winner.length > 1 && s.winner.includes(playerIdx)) return 0;
+  return place === 0 ? 1 : -1;
+}
+
+/* ---- src/engine/encode.js ---- */
+// Fixed-size observation + action-mask encoding for reinforcement learning.
+//
+// `encodeObservation(state, playerIdx)` only reads information that player is
+// allowed to know (own hand + tickets, public board, public counts). Opponent
+// hands and deck order are *not* leaked, so the same encoder is valid for
+// self-play with imperfect information.
+
+
+
+
+
+
+const N_CITIES = CITIES.length;
+const N_ROUTES = ROUTES.length;
+const MAX_CARDS = 110;
+
+const OBS_SIZE =
+  5 +                                  // current player one-hot
+  MAX_PLAYERS * 4 +                    // public per-player stats
+  5 +                                  // phase one-hot
+  4 +                                  // variant one-hot
+  7 +                                  // scalar globals
+  CARD_TYPES +                         // own hand counts
+  TICKET_SLOTS * (2 + N_CITIES) +      // own destination tickets
+  N_ROUTES * (6 + 9 + 1) +             // board: owner, colour, length
+  5 * CARD_TYPES +                     // face-up row
+  MAX_PENDING_TICKETS * (2 + N_CITIES); // tickets being chosen
+
+class Buf {
+  constructor(size) { this.a = new Float32Array(size); this.i = 0; }
+  val(x) { this.a[this.i++] = x; }
+  one(k, n = 1) { if (k >= 0) this.a[this.i + k] = 1; this.i += n; }
+  zeros(n) { this.i += n; }
+}
+
+function ticketBlock(b, tickets) {
+  for (let i = 0; i < TICKET_SLOTS; i++) {
+    const t = tickets[i];
+    if (!t) { b.zeros(2 + N_CITIES); continue; }
+    b.val(1);
+    b.val(t.points / 25);
+    b.one(t.a, N_CITIES);
+    // Second city folded into the same multi-hot vector.
+    b.a[b.i - N_CITIES + t.b] = 1;
+  }
+}
+
+/**
+ * @param {object} s engine state
+ * @param {number} playerIdx perspective
+ * @param {Float32Array} [out] optional reusable buffer of length OBS_SIZE
+ */
+function encodeObservation(s, playerIdx, out) {
+  const b = new Buf(OBS_SIZE);
+  if (out && out.length === OBS_SIZE) { b.a = out; out.fill(0); }
+
+  const me = s.players[playerIdx];
+
+  // --- whose turn / phase ---
+  b.one(s.current === playerIdx ? 0 : -1, 1);
+  b.one(s.current, 5);
+
+  // --- public player stats ---
+  for (let p = 0; p < MAX_PLAYERS; p++) {
+    const pl = s.players[p];
+    if (!pl) { b.zeros(4); continue; }
+    b.val(pl.trains / START_TRAINS);
+    b.val(pl.score / 120);
+    b.val(pl.hand.reduce((x, y) => x + y, 0) / 40);
+    b.val(pl.tickets.length / TICKET_SLOTS);
+  }
+
+  // --- phase one-hot ---
+  const phases = ["draft", "main", "drawing", "tickets", "gameover"];
+  b.one(phases.indexOf(s.phase), phases.length);
+
+  // --- variant (USA / 1910 / Big Cities / Mega) ---
+  b.one(VARIANT_ORDER.indexOf(s.variant ?? "usa"), 4);
+
+  // --- scalar globals ---
+  b.val(s.drawn / 2);
+  b.val(s.deck.length / MAX_CARDS);
+  b.val(s.discard.length / MAX_CARDS);
+  b.val(s.faceUp.filter((c) => c === LOCO).length / 5);
+  b.val(s.endTriggered ? 1 : 0);
+  b.val(Math.min(s.turn, 300) / 300);
+  b.val(s.ticketDeck.length / 30);
+
+  // --- own hand ---
+  for (let c = 0; c < CARD_TYPES; c++) b.val(me.hand[c] / 12);
+
+  // --- own tickets ---
+  ticketBlock(b, me.tickets);
+
+  // --- board ---
+  for (let i = 0; i < N_ROUTES; i++) {
+    const owner = s.claimed[i];
+    b.one(owner === -1 ? 0 : owner + 1, 6);
+    const colIdx = ROUTES[i].color === "gray" ? 8 : COLORS.indexOf(ROUTES[i].color);
+    b.one(colIdx, 9);
+    b.val(ROUTES[i].len / 6);
+  }
+
+  // --- face-up row ---
+  for (let i = 0; i < 5; i++) {
+    const c = s.faceUp[i];
+    b.one(c === undefined ? -1 : c, CARD_TYPES);
+  }
+
+  // --- pending destination tickets ---
+  const pending = s.pendingTickets ?? [];
+  for (let i = 0; i < MAX_PENDING_TICKETS; i++) {
+    const t = pending[i];
+    if (!t) { b.zeros(2 + N_CITIES); continue; }
+    b.val(1);
+    b.val(t.points / 25);
+    b.one(t.a, N_CITIES);
+    b.a[b.i - N_CITIES + t.b] = 1;
+  }
+
+  return b.a;
+}
+
+/** Boolean mask over the fixed action space. */
+function encodeActionMask(s) {
+  return actionMask(s);
+}
+
+/* ---- src/ai/heuristic.js ---- */
+// Heuristic opponent + fast rollout policy.
+//
+// Not a neural net: this is the baseline the UI plays against and the policy
+// used to bootstrap self-play data before a network is trained.
+
+
+
+
+
+/* ------------------------------------------------------------------ */
+/* Static graph analysis                                               */
+/* ------------------------------------------------------------------ */
+
+const PATH_CACHE = new Map();
+
+const GRAPH = Array.from({ length: CITIES.length }, () => []);
+ROUTES.forEach((r, i) => {
+  GRAPH[r.a].push([r.b, r.len]);
+  GRAPH[r.b].push([r.a, r.len]);
+});
+
+/** Dijkstra with several zero-cost sources (a player's connected component). */
+function multiSource(sources) {
+  const dist = new Array(CITIES.length).fill(Infinity);
+  const done = new Uint8Array(CITIES.length);
+  for (const s of sources) dist[s] = 0;
+  for (let iter = 0; iter < CITIES.length; iter++) {
+    let u = -1;
+    let best = Infinity;
+    for (let i = 0; i < CITIES.length; i++) {
+      if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    }
+    if (u === -1) break;
+    done[u] = 1;
+    for (const [v, len] of GRAPH[u]) {
+      const nd = dist[u] + len;
+      if (nd < dist[v]) dist[v] = nd;
+    }
+  }
+  return dist;
+}
+
+/** Cheapest route set (by train cars) between two cities. */
+function shortestPath(a, b) {
+  if (a === b) return { len: 0, routes: new Set() };
+  const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+  const hit = PATH_CACHE.get(key);
+  if (hit) return hit;
+
+  const dist = new Array(CITIES.length).fill(Infinity);
+  const prev = new Array(CITIES.length).fill(null); // {city, route}
+  dist[a] = 0;
+  const done = new Uint8Array(CITIES.length);
+  for (let iter = 0; iter < CITIES.length; iter++) {
+    let u = -1;
+    let best = Infinity;
+    for (let i = 0; i < CITIES.length; i++) {
+      if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    }
+    if (u === -1) break;
+    done[u] = 1;
+    for (let r = 0; r < ROUTES.length; r++) {
+      const rr = ROUTES[r];
+      let v = -1;
+      if (rr.a === u) v = rr.b;
+      else if (rr.b === u) v = rr.a;
+      if (v === -1) continue;
+      const nd = dist[u] + rr.len;
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = { city: u, route: r }; }
+    }
+  }
+
+  const routes = new Set();
+  let cur = b;
+  while (cur !== a && prev[cur]) { routes.add(prev[cur].route); cur = prev[cur].city; }
+  const result = { len: dist[b], routes };
+  PATH_CACHE.set(key, result);
+  return result;
+}
+
+function components(s, playerIdx) {
+  const parent = Array.from({ length: CITIES.length }, (_, i) => i);
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+  const adj = playerAdjacency(s, playerIdx);
+  for (let c = 0; c < CITIES.length; c++) for (const n of adj[c]) union(c, n);
+  return { find };
+}
+
+function analyze(s, playerIdx) {
+  const { find } = components(s, playerIdx);
+  const p = s.players[playerIdx];
+  const complete = [];
+  const open = [];
+  for (const t of p.tickets) {
+    (find(t.a) === find(t.b) ? complete : open).push(t);
+  }
+  // Colour demand implied by the cheapest path for every open ticket, plus the
+  // "frontier": unclaimed routes that lie on a cheapest way to join the two
+  // components that currently hold the ticket's endpoints.
+  const need = new Array(COLORS.length).fill(0);
+  const ticketPaths = [];
+  for (const t of open) {
+    const path = shortestPath(t.a, t.b);
+    for (const r of path.routes) {
+      const route = ROUTES[r];
+      const w = route.len / Math.max(1, path.routes.size);
+      if (route.color === GRAY) {
+        for (let c = 0; c < COLORS.length; c++) need[c] += w / COLORS.length;
+      } else {
+        need[COLOR_INDEX[route.color]] += w;
+      }
+    }
+
+    const ca = find(t.a);
+    const cb = find(t.b);
+    const sourcesA = [];
+    const sourcesB = [];
+    for (let c = 0; c < CITIES.length; c++) {
+      if (find(c) === ca) sourcesA.push(c);
+      if (find(c) === cb) sourcesB.push(c);
+    }
+    const dA = multiSource(sourcesA);
+    const dB = multiSource(sourcesB);
+    // Only routes that touch one of our two components can extend the line.
+    const usable = (rr) => dA[rr.a] === 0 || dA[rr.b] === 0 || dB[rr.a] === 0 || dB[rr.b] === 0;
+    let best = Infinity;
+    for (let r = 0; r < ROUTES.length; r++) {
+      if (s.claimed[r] !== -1) continue;
+      const rr = ROUTES[r];
+      if (!usable(rr)) continue;
+      const cand = Math.min(dA[rr.a] + rr.len + dB[rr.b], dA[rr.b] + rr.len + dB[rr.a]);
+      if (cand < best) best = cand;
+    }
+    const frontier = new Set();
+    if (best < Infinity) {
+      for (let r = 0; r < ROUTES.length; r++) {
+        if (s.claimed[r] !== -1) continue;
+        const rr = ROUTES[r];
+        if (!usable(rr)) continue;
+        const cand = Math.min(dA[rr.a] + rr.len + dB[rr.b], dA[rr.b] + rr.len + dB[rr.a]);
+        if (cand <= best + 1e-6) frontier.add(r);
+      }
+    }
+    ticketPaths.push({ ticket: t, ...path, frontier, cost: best });
+  }
+  // Finish one ticket at a time: the closest ticket pulls hardest.
+  ticketPaths.sort((a, b) => a.cost - b.cost);
+  ticketPaths.forEach((tp, idx) => {
+    tp.rankFactor = idx === 0 ? 1 : idx === 1 ? 0.55 : 0.3;
+  });
+  const maxNeed = Math.max(1, ...need);
+  for (let c = 0; c < need.length; c++) need[c] /= maxNeed;
+  return { find, complete, open, ticketPaths, need, p };
+}
+
+/* ------------------------------------------------------------------ */
+/* Scoring individual actions                                          */
+/* ------------------------------------------------------------------ */
+
+function scoreClaim(s, playerIdx, routeIdx, a) {
+  const route = ROUTES[routeIdx];
+  const pay = paymentFor(s, playerIdx, routeIdx);
+  if (!pay) return -Infinity;
+
+  // Claiming off-plan routes is mostly a late-game / spare-card luxury.
+  let v = a.ticketPaths.length === 0
+    ? 6 + ROUTE_POINTS[route.len] * 0.5 + route.len * 0.2
+    : 0.2 + route.len * 0.1;
+  v -= pay.locos * 1.15; // locomotives are scarce wilds
+
+  const ca = a.find(route.a);
+  const cb = a.find(route.b);
+
+  for (const { ticket, routes, frontier, cost, rankFactor } of a.ticketPaths) {
+    if (frontier && frontier.has(routeIdx)) {
+      // Prefer finishing the cheapest ticket first: near-complete tickets get
+      // the strongest pull, distant ones stay on the radar.
+      const focus = Math.max(0.8, Math.min(2.5, 16 / Math.max(5, cost)));
+      v += (12 + ticket.points * 1.2) * focus * (rankFactor ?? 1);
+    } else if (routes.has(routeIdx)) {
+      v += 1.6 + ticket.points * 0.10;
+    }
+    if (ca !== cb && !isConnected(s, playerIdx, ticket.a, ticket.b)) {
+      const fa = a.find(ticket.a);
+      const fb = a.find(ticket.b);
+      const bridged = (fa === ca && fb === cb) || (fa === cb && fb === ca);
+      if (bridged) v += 20 + ticket.points * 2;
+    }
+  }
+
+  // Slight preference for extending our own network over isolated segments.
+  const adj = playerAdjacency(s, playerIdx);
+  if (adj[route.a].length || adj[route.b].length) v += 0.9;
+  return v;
+}
+
+function scoreDraw(s, playerIdx, card, a) {
+  const p = s.players[playerIdx];
+  const total = p.hand.reduce((x, y) => x + y, 0);
+  if (card === LOCO) return 4.2;
+  const base = 1.6 + 3.4 * a.need[card];
+  const scarcity = p.hand[card] >= 6 ? -0.6 : 0;
+  const handPressure = total < 5 ? 0.8 : 0;
+  return base + scarcity + handPressure;
+}
+
+function scoreTickets(s, playerIdx, a) {
+  const p = s.players[playerIdx];
+  const openCount = a.open.length;
+  if (s.ticketDeck.length === 0) return -Infinity;
+  const trains = p.trains;
+  if (trains < 6) return -1;
+  if (openCount === 0) return 14;
+  if (s.turn < 10) return 3.2;
+  if (openCount <= 1 && s.turn < 30) return 4.5;
+  if (openCount >= 4) return -3;
+  return 0.4;
+}
+
+/* ------------------------------------------------------------------ */
+/* Destination-ticket draft                                            */
+/* ------------------------------------------------------------------ */
+
+function scoreTicketForKeep(s, playerIdx, t, idx) {
+  const p = s.players[playerIdx];
+  const adj = playerAdjacency(s, playerIdx);
+  if (isConnected(s, playerIdx, t.a, t.b, adj)) return 100 + t.points;
+  const path = shortestPath(t.a, t.b);
+  const cost = path.len;
+  // Only keep a ticket we can plausibly finish with the trains we have left.
+  const slack = p.trains - cost;
+  if (slack < 2) return -20 + t.points * 0.2;
+  return t.points + slack * 0.15;
+}
+
+function bitCount(n) {
+  let c = 0;
+  while (n) { c += n & 1; n >>= 1; }
+  return c;
+}
+
+// Choose the best subset of the revealed tickets. Enumerating at most 2^5
+// subsets lets the same code serve 3-ticket draws, Big Cities (4) and Mega (5).
+function chooseTicketMask(s, playerIdx, rng) {
+  const pending = s.pendingTickets ?? [];
+  const min = s.phase === "draft" ? s.rules.keepMin : s.rules.keepDrawMin;
+  const adj = playerAdjacency(s, playerIdx);
+  const infos = pending.map((t, i) => {
+    const path = shortestPath(t.a, t.b);
+    return {
+      i, t, path,
+      cost: path.len,
+      done: isConnected(s, playerIdx, t.a, t.b, adj),
+    };
+  });
+
+  let bestMask = 0;
+  let bestScore = -Infinity;
+  for (let mask = 1; mask < (1 << infos.length); mask++) {
+    if (bitCount(mask) < min) continue;
+    const chosen = infos.filter((x) => mask & (1 << x.i));
+    const routeCounts = new Map();
+    let score = 0;
+    for (const c of chosen) {
+      score += c.done ? c.t.points + 5 : c.t.points;
+      for (const r of c.path.routes) routeCounts.set(r, (routeCounts.get(r) ?? 0) + 1);
+    }
+    // Shared track is cheap track: reward overlapping ticket corridors.
+    let unionCost = 0;
+    let sharedCars = 0;
+    for (const [r, count] of routeCounts) {
+      unionCost += ROUTES[r].len;
+      if (count > 1) sharedCars += ROUTES[r].len * (count - 1);
+    }
+    score += sharedCars * 1.15;
+
+    if (s.phase === "draft") {
+      score -= Math.max(0, unionCost - 36) * 2.2;
+      score += (chosen.length - min) * 0.4;
+    } else {
+      const trains = s.players[playerIdx].trains;
+      score -= unionCost * 0.18;
+      for (const c of chosen) {
+        if (!c.done) score -= Math.max(0, c.cost - trains) * 4;
+      }
+    }
+
+    if (score > bestScore) { bestScore = score; bestMask = mask; }
+  }
+  return bestMask || ((1 << Math.min(min, infos.length)) - 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Public API                                                          */
+/* ------------------------------------------------------------------ */
+
+function heuristicAction(state, rng = Math.random, opts = {}) {
+  const s = state;
+  if (s.phase === "draft" || s.phase === "tickets") {
+    return actionToIndex({ type: "keep", mask: chooseTicketMask(s, s.phase === "draft" ? s.draftIdx : s.current, rng) });
+  }
+  const actions = legalActions(s);
+  if (actions.length === 0) return null;
+
+  if (rng() < (opts.epsilon ?? 0)) {
+    return actionToIndex(actions[Math.floor(rng() * actions.length)]);
+  }
+
+  const playerIdx = s.current;
+  const a = analyze(s, playerIdx);
+  let best = actions[0];
+  let bestScore = -Infinity;
+
+  for (const action of actions) {
+    let v;
+    if (action.type === "route") v = scoreClaim(s, playerIdx, action.route, a);
+    else if (action.type === "deck") v = 1.9 + 2.6 * (a.need.reduce((x, y) => x + y, 0) / COLORS.length);
+    else if (action.type === "faceUp") v = scoreDraw(s, playerIdx, s.faceUp[action.slot], a);
+    else if (action.type === "tickets") v = scoreTickets(s, playerIdx, a);
+    else v = 0;
+
+    // Small noise keeps games varied without making the bot erratic.
+    v += (rng() - 0.5) * (opts.noise ?? 0.6);
+    if (v > bestScore) { bestScore = v; best = action; }
+  }
+  return actionToIndex(best);
+}
+
+/** Cheap policy used inside MCTS rollouts. */
+function rolloutAction(s, rng) {
+  if (s.phase === "draft" || s.phase === "tickets") {
+    const pending = s.pendingTickets ?? [];
+    if (s.phase === "draft") {
+      // Keep the most valuable tickets required by the variant (2-3).
+      const min = s.rules.keepMin;
+      const order = pending.map((t, i) => [t.points, i]).sort((x, y) => y[0] - x[0]);
+      let mask = 0;
+      for (let k = 0; k < Math.min(min, order.length); k++) mask |= 1 << order[k][1];
+      return actionToIndex({ type: "keep", mask });
+    }
+    return actionToIndex({ type: "keep", mask: 1 << Math.floor(rng() * Math.max(1, pending.length)) });
+  }
+  const actions = legalActions(s);
+  if (actions.length === 0) return null;
+  const claims = actions.filter((x) => x.type === "route");
+  if (claims.length && rng() < 0.75) {
+    // Prefer longer routes.
+    claims.sort((x, y) => ROUTES[y.route].len - ROUTES[x.route].len);
+    const pick = claims[Math.min(claims.length - 1, Math.floor(rng() * Math.min(3, claims.length)))];
+    return actionToIndex(pick);
+  }
+  const draws = actions.filter((x) => x.type === "faceUp" || x.type === "deck");
+  if (draws.length) {
+    const faceLoco = draws.find((x) => x.type === "faceUp" && s.faceUp[x.slot] === LOCO);
+    if (faceLoco && rng() < 0.8) return actionToIndex(faceLoco);
+    return actionToIndex(draws[Math.floor(rng() * draws.length)]);
+  }
+  const tickets = actions.find((x) => x.type === "tickets");
+  if (tickets) return actionToIndex(tickets);
+  return actionToIndex(actions[Math.floor(rng() * actions.length)]);
+}
+
+/** Rough material evaluation, from `playerIdx`'s point of view. */
+function evaluateState(s, playerIdx) {
+  if (s.results) {
+    return s.results[playerIdx].total - Math.max(...s.results.map((r) => r.total));
+  }
+  const me = s.players[playerIdx];
+  const adj = playerAdjacency(s, playerIdx);
+  let ticketValue = 0;
+  for (const t of me.tickets) ticketValue += isConnected(s, playerIdx, t.a, t.b, adj) ? t.points : -t.points * 0.35;
+  let oppBest = 0;
+  for (const p of s.players) {
+    if (p.index === playerIdx) continue;
+    oppBest = Math.max(oppBest, p.score);
+  }
+  return me.score + ticketValue * 0.9 + me.trains * 0.25 - oppBest * 0.7;
+}
+
+/* ---- src/train/mlp.js ---- */
+// A deliberately small policy/value network with manual backprop and Adam.
+//
+// Kept dependency-free so it can train in the browser and in Node. The export
+// format matches src/ai/nn.js, so a model trained here can be played later.
+
+function mlpRng(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let x = t;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+class TinyNet {
+  constructor(obsSize, actionCount, hidden, seed = 1) {
+    this.obsSize = obsSize;
+    this.actionCount = actionCount;
+    this.hidden = hidden;
+    this.rng = mlpRng(seed);
+
+    this.W1 = new Float32Array(hidden * obsSize);
+    this.b1 = new Float32Array(hidden);
+    this.Wp = new Float32Array(actionCount * hidden);
+    this.bp = new Float32Array(actionCount);
+    this.Wv = new Float32Array(hidden);
+    this.bv = new Float32Array(1);
+
+    const scale1 = Math.sqrt(2 / obsSize);
+    for (let i = 0; i < this.W1.length; i++) this.W1[i] = (this.rng() * 2 - 1) * scale1;
+    const scaleP = Math.sqrt(1 / hidden);
+    for (let i = 0; i < this.Wp.length; i++) this.Wp[i] = (this.rng() * 2 - 1) * scaleP;
+    for (let i = 0; i < this.b1.length; i++) this.b1[i] = 0.01;
+    for (let i = 0; i < this.Wv.length; i++) this.Wv[i] = (this.rng() * 2 - 1) * scaleP;
+
+    this.h = new Float32Array(hidden);
+    this.logits = new Float32Array(actionCount);
+    this.probs = new Float32Array(actionCount);
+    this.dLogits = new Float32Array(actionCount);
+    this.dh = new Float32Array(hidden);
+    this.value = 0;
+
+    this.params = [this.W1, this.b1, this.Wp, this.bp, this.Wv, this.bv];
+    this.grads = this.params.map((p) => new Float32Array(p.length));
+    this.m = this.params.map((p) => new Float32Array(p.length));
+    this.v = this.params.map((p) => new Float32Array(p.length));
+    this.t = 0;
+  }
+
+  get paramCount() {
+    return this.params.reduce((a, p) => a + p.length, 0);
+  }
+
+  forward(obs, mask) {
+    const { hidden: H, obsSize: O, actionCount: A } = this;
+    const h = this.h;
+    const W1 = this.W1;
+    for (let j = 0; j < H; j++) {
+      let sum = this.b1[j];
+      const base = j * O;
+      for (let i = 0; i < O; i++) {
+        const x = obs[i];
+        if (x !== 0) sum += W1[base + i] * x;
+      }
+      h[j] = sum > 0 ? sum : 0;
+    }
+
+    const logits = this.logits;
+    for (let a = 0; a < A; a++) {
+      let sum = this.bp[a];
+      const base = a * H;
+      for (let j = 0; j < H; j++) sum += this.Wp[base + j] * h[j];
+      logits[a] = sum;
+    }
+
+    const probs = this.probs;
+    let max = -Infinity;
+    for (let a = 0; a < A; a++) {
+      if (mask[a] && logits[a] > max) max = logits[a];
+    }
+    let sum = 0;
+    if (max > -Infinity) {
+      for (let a = 0; a < A; a++) {
+        if (!mask[a]) { probs[a] = 0; continue; }
+        const e = Math.exp(logits[a] - max);
+        probs[a] = e;
+        sum += e;
+      }
+    } else {
+      probs.fill(0);
+    }
+    if (sum > 0) {
+      for (let a = 0; a < A; a++) probs[a] /= sum;
+    }
+
+    let raw = this.bv[0];
+    for (let j = 0; j < H; j++) raw += this.Wv[j] * h[j];
+    this.value = Math.tanh(raw);
+    return this.value;
+  }
+
+  predict(obs, mask) {
+    this.forward(obs, mask);
+    let best = -1;
+    let bestP = -Infinity;
+    for (let a = 0; a < this.actionCount; a++) {
+      if (mask[a] && this.probs[a] > bestP) { bestP = this.probs[a]; best = a; }
+    }
+    return { action: best, value: this.value, probs: this.probs };
+  }
+
+  zeroGrad() {
+    for (const g of this.grads) g.fill(0);
+  }
+
+  /** Accumulate gradients for one decision. Returns losses and accuracy flag. */
+  accumulate(obs, mask, action, z, valueWeight = 0.5) {
+    const { hidden: H, obsSize: O, actionCount: A } = this;
+    const v = this.forward(obs, mask);
+    if (!mask[action] || this.probs[action] <= 0) {
+      return { lossP: 0, lossV: 0, correct: 0 };
+    }
+
+    const probs = this.probs;
+    const dLogits = this.dLogits;
+    let correct = 1;
+    for (let a = 0; a < A; a++) {
+      dLogits[a] = probs[a] - (a === action ? 1 : 0);
+      if (probs[a] > probs[action]) correct = 0;
+    }
+    const lossP = -Math.log(Math.max(probs[action], 1e-9));
+    const lossV = (v - z) * (v - z);
+    const dv = valueWeight * 2 * (v - z) * (1 - v * v);
+
+    const gWp = this.grads[2];
+    const gbp = this.grads[3];
+    const gWv = this.grads[4];
+    const gbv = this.grads[5];
+
+    for (let a = 0; a < A; a++) {
+      const d = dLogits[a];
+      if (d === 0) continue;
+      gbp[a] += d;
+      const base = a * H;
+      for (let j = 0; j < H; j++) gWp[base + j] += d * this.h[j];
+    }
+
+    gbv[0] += dv;
+    for (let j = 0; j < H; j++) gWv[j] += dv * this.h[j];
+
+    const dh = this.dh;
+    for (let j = 0; j < H; j++) {
+      if (this.h[j] <= 0) { dh[j] = 0; continue; }
+      let s = this.Wv[j] * dv;
+      for (let a = 0; a < A; a++) {
+        const d = dLogits[a];
+        if (d !== 0) s += this.Wp[a * H + j] * d;
+      }
+      dh[j] = s;
+    }
+
+    const gW1 = this.grads[0];
+    const gb1 = this.grads[1];
+    for (let j = 0; j < H; j++) {
+      const d = dh[j];
+      if (d === 0) continue;
+      gb1[j] += d;
+      const base = j * O;
+      for (let i = 0; i < O; i++) {
+        const x = obs[i];
+        if (x !== 0) gW1[base + i] += d * x;
+      }
+    }
+
+    return { lossP, lossV, correct };
+  }
+
+  /** Adam update. Call once per mini-batch with scale = 1/batchSize. */
+  step(lr, scale = 1) {
+    this.t++;
+    const bc1 = 1 - Math.pow(0.9, this.t);
+    const bc2 = 1 - Math.pow(0.999, this.t);
+    for (let k = 0; k < this.params.length; k++) {
+      const p = this.params[k];
+      const g = this.grads[k];
+      const m = this.m[k];
+      const v = this.v[k];
+      for (let i = 0; i < p.length; i++) {
+        const gi = g[i] * scale;
+        const mi = (m[i] = 0.9 * m[i] + 0.1 * gi);
+        const vi = (v[i] = 0.999 * v[i] + 0.001 * gi * gi);
+        p[i] -= lr * (mi / bc1) / (Math.sqrt(vi / bc2) + 1e-8);
+      }
+      g.fill(0);
+    }
+  }
+
+  toJSON({ round = 5 } = {}) {
+    const rows = (arr, n, m) => {
+      const out = new Array(n);
+      const f = round == null ? null : 10 ** round;
+      for (let i = 0; i < n; i++) {
+        const row = Array.from(arr.subarray(i * m, (i + 1) * m));
+        out[i] = f ? row.map((x) => Math.round(x * f) / f) : row;
+      }
+      return out;
+    };
+    return {
+      format: "ttr-policy-value-mlp-v1",
+      obsSize: this.obsSize,
+      actionCount: this.actionCount,
+      hidden: this.hidden,
+      layers: [{ w: rows(this.W1, this.hidden, this.obsSize), b: Array.from(this.b1) }],
+      policy: { w: rows(this.Wp, this.actionCount, this.hidden), b: Array.from(this.bp) },
+      value: { w: [Array.from(this.Wv)], b: [this.bv[0]] },
+    };
+  }
+
+  clone() {
+    const copy = new TinyNet(this.obsSize, this.actionCount, this.hidden, 1);
+    this.params.forEach((p, i) => copy.params[i].set(p));
+    copy.t = this.t;
+    return copy;
+  }
+}
+
+/* ---- src/train/selfplay-core.js ---- */
+// Self-play collection and evaluation helpers shared by the browser trainer,
+// the CLI self-play generator and tests.
+
+
+
+
+
+function randomLegalIndex(mask, rng) {
+  let count = 0;
+  let pick = -1;
+  for (let i = 0; i < mask.length; i++) {
+    if (!mask[i]) continue;
+    count++;
+    if (rng() < 1 / count) pick = i;
+  }
+  return pick;
+}
+
+function shuffleInPlace(arr, rng) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * Play one game and return every decision with its final reward.
+ * behavior: "heuristic" | "mixed" | "network".
+ */
+function collectGameSamples(state, opts = {}) {
+  const {
+    net = null,
+    behavior = "heuristic",
+    epsilon = 0.1,
+    rng = Math.random,
+    maxMoves = 5000,
+  } = opts;
+
+  let s = state;
+  const trajectory = [];
+  let guard = 0;
+
+  while (s.phase !== "gameover" && guard++ < maxMoves) {
+    const actor = s.phase === "draft" ? s.draftIdx : s.current;
+    const obs = encodeObservation(s, actor);
+    const mask = actionMask(s);
+
+    // The expert label is what DAgger imitates: even when the net chooses the
+    // move that is actually played, we train the policy on the heuristic's
+    // preferred move at this visited state.
+    const expert = heuristicAction(s, rng, { epsilon: 0, noise: 0 });
+    if (expert == null || expert < 0) break;
+
+    let idx = null;
+    const useNet = net && (
+      behavior === "network" || (behavior === "mixed" && rng() < 0.5)
+    );
+    if (useNet) {
+      if (rng() < epsilon) idx = randomLegalIndex(mask, rng);
+      else idx = net.predict(obs, mask).action;
+    }
+    if (idx == null || !mask[idx] || idx < 0) {
+      idx = rng() < epsilon ? randomLegalIndex(mask, rng) : expert;
+    }
+    if (idx == null || idx < 0 || !mask[idx]) break;
+
+    trajectory.push({ obs, mask, action: idx, target: expert, player: actor });
+    s = applyAction(s, indexToAction(idx));
+  }
+
+  const results = s.results ?? [];
+  const scores = results.map((r) => r.total);
+  const mean = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : 0;
+  const samples = trajectory.map((d) => ({
+    obs: d.obs,
+    mask: d.mask,
+    action: d.action,
+    target: d.target ?? d.action,
+    player: d.player,
+    z: rewardFor(s, d.player),
+    margin: scores.length
+      ? Math.max(-1, Math.min(1, (scores[d.player] - mean) / 40))
+      : 0,
+  }));
+
+  return { samples, state: s, decisions: trajectory.length };
+}
+
+/** One evaluation game: the net takes `netSeat`, the heuristic takes the rest. */
+function evaluationGame({ variant, numPlayers, net, netSeat = 0, opponentEpsilon = 0, rng = Math.random, seed = 1 }) {
+  let s = createGame({ numPlayers, seed, variant });
+  let guard = 0;
+
+  while (s.phase !== "gameover" && guard++ < 5000) {
+    const actor = s.phase === "draft" ? s.draftIdx : s.current;
+    let idx = null;
+    if (actor === netSeat) {
+      const obs = encodeObservation(s, actor);
+      const mask = actionMask(s);
+      idx = net.predict(obs, mask).action;
+      if (idx < 0 || !mask[idx]) idx = randomLegalIndex(mask, rng);
+    } else {
+      idx = heuristicAction(s, rng, { epsilon: opponentEpsilon, noise: 0.35 });
+    }
+    if (idx == null || idx < 0) break;
+    s = applyAction(s, indexToAction(idx));
+  }
+
+  const result = s.results?.[netSeat];
+  return {
+    won: s.winner ? s.winner.includes(netSeat) : false,
+    total: result?.total ?? 0,
+    tickets: result ? `${result.completedCount}/${result.ticketsTotal}` : "0/0",
+    turns: s.turn,
+  };
+}
+
+/** Play the net against the heuristic, rotating seats to avoid seat bias. */
+function evaluateNet(net, {
+  variant = "usa", numPlayers = 2, games = 12, opponentEpsilon = 0, rng = Math.random,
+} = {}) {
+  let wins = 0;
+  let score = 0;
+  let played = 0;
+  for (let i = 0; i < games; i++) {
+    const netSeat = i % numPlayers;
+    const r = evaluationGame({
+      variant, numPlayers, net, netSeat, opponentEpsilon, rng,
+      seed: (0x51ed + i * 7919) >>> 0,
+    });
+    if (r.won) wins++;
+    score += r.total;
+    played++;
+  }
+  return {
+    winRate: played ? wins / played : 0,
+    avgScore: played ? score / played : 0,
+    games: played,
+  };
+}
+
+/* ---- src/train/trainer.js ---- */
+// Browser/Node self-play training loop: play games, train the MLP on the
+// decisions, evaluate against the heuristic, repeat.
+
+
+
+
+
+
+
+const TRAINER_DEFAULTS = {
+  variant: "usa",
+  players: 2,
+  gamesPerGen: 24,
+  generations: 5,
+  epochs: 5,
+  hidden: 96,
+  lr: 0.0015,
+  batch: 32,
+  epsilon: 0.12,
+  evalGames: 16,
+  evalEpsilon: 0.1,
+  behavior: "auto",
+  seed: 1234,
+};
+
+function trainerRng(seed) {
+  let t = seed >>> 0;
+  return () => {
+    t = (t + 0x6d2b79f5) >>> 0;
+    let x = t;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class SelfPlayTrainer {
+  constructor(config = {}, hooks = {}) {
+    this.config = { ...TRAINER_DEFAULTS, ...config };
+    this.hooks = hooks;
+    this.rng = trainerRng(this.config.seed ?? 1);
+    this.net = new TinyNet(OBS_SIZE, ACTION_COUNT, this.config.hidden, this.config.seed ?? 1);
+    this.bestNet = null;
+    this.best = null;
+    this.history = [];
+    this.running = false;
+    this.paused = false;
+    this.stopped = false;
+    this.epochStats = null;
+  }
+
+  pause() {
+    if (this.running) this.paused = true;
+  }
+
+  resume() {
+    this.paused = false;
+  }
+
+  stop() {
+    this.stopped = true;
+    this.paused = false;
+  }
+
+  async waitIfPaused() {
+    while (this.paused && !this.stopped) await sleep(120);
+  }
+
+  tick() {
+    return sleep(0);
+  }
+
+  behaviorFor(generation) {
+    const b = this.config.behavior;
+    if (b !== "auto") return b;
+    return generation === 1 ? "heuristic" : "mixed";
+  }
+
+  async run() {
+    if (this.running) return;
+    this.running = true;
+    this.paused = false;
+    this.stopped = false;
+    this.history = [];
+    this.bestNet = null;
+    this.best = null;
+    const t0 = Date.now();
+    const cfg = this.config;
+    const H = this.hooks;
+    let wasStopped = false;
+
+    try {
+      for (let gen = 1; gen <= cfg.generations; gen++) {
+        if (this.stopped) { wasStopped = true; break; }
+
+        const behavior = this.behaviorFor(gen);
+        H.onStatus?.(`Generation ${gen} · self-play (${behavior})`);
+        H.onLog?.(`Generation ${gen} — ${cfg.gamesPerGen} self-play games · behavior ${behavior}`);
+
+        const samples = [];
+        for (let g = 1; g <= cfg.gamesPerGen; g++) {
+          await this.waitIfPaused();
+          if (this.stopped) { wasStopped = true; break; }
+          const seed = (cfg.seed + gen * 100003 + g * 7919) >>> 0;
+          const s = createGame({ numPlayers: cfg.players, seed, variant: cfg.variant });
+          const { samples: collected } = collectGameSamples(s, {
+            net: this.net,
+            behavior,
+            epsilon: cfg.epsilon,
+            rng: this.rng,
+          });
+          samples.push(...collected);
+          H.onProgress?.({
+            phase: "self-play",
+            generation: gen,
+            games: cfg.gamesPerGen,
+            game: g,
+            samples: samples.length,
+            elapsed: Date.now() - t0,
+          });
+          await this.tick();
+        }
+        if (wasStopped) break;
+        if (!samples.length) throw new Error("self-play produced no decisions");
+
+        // ---- train ----
+        const batchSize = cfg.batch;
+        let lastLossP = 0;
+        let lastLossV = 0;
+        let lastAcc = 0;
+        for (let epoch = 1; epoch <= cfg.epochs; epoch++) {
+          shuffleInPlace(samples, this.rng);
+          const batches = Math.ceil(samples.length / batchSize);
+          let sumP = 0;
+          let sumV = 0;
+          let correct = 0;
+          let seen = 0;
+
+          H.onStatus?.(`Generation ${gen} · training epoch ${epoch}/${cfg.epochs}`);
+          for (let b = 0; b < batches; b++) {
+            await this.waitIfPaused();
+            if (this.stopped) { wasStopped = true; break; }
+            const start = b * batchSize;
+            const end = Math.min(start + batchSize, samples.length);
+            this.net.zeroGrad();
+            for (let i = start; i < end; i++) {
+              const d = samples[i];
+              const r = this.net.accumulate(d.obs, d.mask, d.target ?? d.action, d.z);
+              sumP += r.lossP;
+              sumV += r.lossV;
+              correct += r.correct;
+              seen++;
+            }
+            this.net.step(cfg.lr, 1 / Math.max(1, end - start));
+            lastLossP = sumP / Math.max(1, seen);
+            lastLossV = sumV / Math.max(1, seen);
+            lastAcc = correct / Math.max(1, seen);
+            H.onProgress?.({
+              phase: "train",
+              generation: gen,
+              epoch,
+              epochs: cfg.epochs,
+              batch: b + 1,
+              batches,
+              lossP: lastLossP,
+              lossV: lastLossV,
+              accuracy: lastAcc,
+              elapsed: Date.now() - t0,
+            });
+            await this.tick();
+          }
+          if (wasStopped) break;
+        }
+        if (wasStopped) break;
+        this.epochStats = { lossP: lastLossP, lossV: lastLossV, accuracy: lastAcc };
+
+        // ---- evaluate ----
+        H.onStatus?.(`Generation ${gen} · evaluating vs heuristic`);
+        const evalResult = evaluateNet(this.net, {
+          variant: cfg.variant,
+          numPlayers: cfg.players,
+          games: cfg.evalGames,
+          opponentEpsilon: cfg.evalEpsilon ?? 0.1,
+          rng: this.rng,
+        });
+        await this.tick();
+        if (wasStopped) break;
+
+        const summary = {
+          generation: gen,
+          behavior,
+          samples: samples.length,
+          lossP: lastLossP,
+          lossV: lastLossV,
+          accuracy: lastAcc,
+          winRate: evalResult.winRate,
+          avgScore: evalResult.avgScore,
+          evalGames: evalResult.games,
+          elapsed: Date.now() - t0,
+        };
+        this.history.push(summary);
+        H.onGeneration?.(summary);
+        H.onLog?.(
+          `Generation ${gen} — policy ${lastLossP.toFixed(3)} · value ${lastLossV.toFixed(3)}`
+          + ` · acc ${(lastAcc * 100).toFixed(0)}% · vs heuristic ${(evalResult.winRate * 100).toFixed(0)}%`,
+        );
+
+        if (!this.bestNet
+          || summary.winRate > this.best.winRate
+          || (summary.winRate === this.best.winRate && summary.lossP < this.best.lossP)) {
+          this.bestNet = this.net.clone();
+          this.best = { ...summary };
+        }
+      }
+    } catch (err) {
+      H.onError?.(err);
+    } finally {
+      const stopped = this.stopped || wasStopped;
+      this.running = false;
+      this.paused = false;
+      this.stopped = false;
+      const model = (this.bestNet ?? this.net).toJSON();
+      H.onStatus?.(stopped ? "Stopped" : "Finished");
+      H.onDone?.({
+        stopped,
+        model,
+        best: this.best,
+        history: this.history,
+        elapsed: Date.now() - t0,
+      });
+    }
+  }
+}
+
+/* ---- src/train/ui.js ---- */
+// Controller for the standalone self-play training page.
+
+
+
+
+const $ = (id) => document.getElementById(id);
+
+const PRESETS = {
+  quick: { gamesPerGen: 8, generations: 2, epochs: 2, hidden: 64, batch: 32, lr: 0.0015, evalGames: 8 },
+  standard: { gamesPerGen: 24, generations: 5, epochs: 5, hidden: 96, batch: 32, lr: 0.0015, evalGames: 16 },
+  deep: { gamesPerGen: 40, generations: 10, epochs: 8, hidden: 128, batch: 32, lr: 0.001, evalGames: 24 },
+};
+
+let trainer = null;
+let running = false;
+let history = [];
+let lastModel = null;
+let lastBest = null;
+let lastConfig = null;
+let startedAt = 0;
+let timer = null;
+
+function fmtTime(ms) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+}
+
+function setPhase(text) {
+  $("phase").textContent = text;
+}
+
+function logLine(text, isError = false) {
+  const pre = $("log");
+  const line = `${startedAt ? `[${fmtTime(Date.now() - startedAt)}] ` : ""}${text}\n`;
+  if (isError) {
+    const span = document.createElement("span");
+    span.className = "err";
+    span.textContent = line;
+    pre.appendChild(span);
+  } else {
+    pre.appendChild(document.createTextNode(line));
+  }
+  if (pre.textContent.length > 40000) pre.textContent = pre.textContent.slice(-30000);
+  pre.scrollTop = pre.scrollHeight;
+}
+
+function setBar(id, fraction) {
+  const bar = $(id);
+  const pct = Math.max(0, Math.min(100, fraction * 100));
+  bar.style.width = `${pct}%`;
+}
+
+function stat(id, text, cls) {
+  const node = $(id);
+  node.textContent = text;
+  node.className = cls ?? "";
+}
+
+function readConfig() {
+  const num = (id, fallback) => {
+    const v = Number($(id).value);
+    return Number.isFinite(v) ? v : fallback;
+  };
+  return {
+    variant: $("cfgVariant").value,
+    players: Number($("cfgPlayers").value),
+    gamesPerGen: Math.max(1, Math.round(num("cfgGames", 24))),
+    generations: Math.max(1, Math.round(num("cfgGens", 5))),
+    epochs: Math.max(1, Math.round(num("cfgEpochs", 5))),
+    hidden: Number($("cfgHidden").value),
+    batch: Number($("cfgBatch").value),
+    lr: Math.max(1e-6, num("cfgLr", 0.0015)),
+    epsilon: Math.max(0, Math.min(1, num("cfgEpsilon", 0.12))),
+    evalGames: Math.max(2, Math.round(num("cfgEval", 16))),
+    evalEpsilon: 0.1,
+    behavior: $("cfgBehavior").value,
+    seed: Math.max(0, Math.round(num("cfgSeed", 1234))) >>> 0,
+  };
+}
+
+function applyPreset(name) {
+  const p = PRESETS[name];
+  if (!p) return;
+  $("cfgGames").value = p.gamesPerGen;
+  $("cfgGens").value = p.generations;
+  $("cfgEpochs").value = p.epochs;
+  $("cfgHidden").value = String(p.hidden);
+  $("cfgBatch").value = String(p.batch);
+  $("cfgLr").value = String(p.lr);
+  $("cfgEval").value = String(p.evalGames);
+}
+
+function markCustom() {
+  if ($("cfgPreset").value !== "custom") $("cfgPreset").value = "custom";
+}
+
+function setRunningUI(isRunning) {
+  $("startBtn").disabled = isRunning;
+  $("pauseBtn").disabled = !isRunning;
+  $("stopBtn").disabled = !isRunning;
+  $("downloadBtn").disabled = isRunning || !lastModel;
+  $("pauseBtn").textContent = "Pause";
+  document.querySelectorAll(".setup input, .setup select").forEach((node) => {
+    if (node.id !== "cfgPreset") node.disabled = isRunning;
+  });
+  $("cfgPreset").disabled = isRunning;
+}
+
+function updateStats({ gen, samples, lossP, lossV, accuracy, winRate }) {
+  if (gen != null) stat("statGen", String(gen));
+  if (samples != null) stat("statSamples", samples.toLocaleString());
+  if (lossP != null) stat("statPLoss", lossP.toFixed(3));
+  if (lossV != null) stat("statVLoss", lossV.toFixed(3));
+  if (accuracy != null) stat("statAcc", `${(accuracy * 100).toFixed(0)}%`, accuracy > 0.5 ? "good" : "warn");
+  if (winRate != null) stat("statWin", `${(winRate * 100).toFixed(0)}%`, winRate >= 0.5 ? "good" : "warn");
+}
+
+/* ------------------------------------------------------------------ */
+/* Chart                                                               */
+/* ------------------------------------------------------------------ */
+
+function drawChart() {
+  const canvas = $("chart");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width;
+  const H = canvas.height;
+  const padL = 50;
+  const padR = 20;
+  const padT = 16;
+  const padB = 30;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = "rgba(255,255,255,.07)";
+  ctx.lineWidth = 1;
+  ctx.font = "11px -apple-system, BlinkMacSystemFont, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(152,161,178,.75)";
+  for (let i = 0; i <= 4; i++) {
+    const y = padT + (plotH * i) / 4;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(padL + plotW, y);
+    ctx.stroke();
+    ctx.fillText(`${100 - i * 25}%`, padL - 8, y + 4);
+  }
+
+  if (!history.length) {
+    ctx.fillStyle = "rgba(152,161,178,.7)";
+    ctx.textAlign = "center";
+    ctx.fillText("Start training to see the learning curves.", padL + plotW / 2, padT + plotH / 2);
+    return;
+  }
+
+  const n = history.length;
+  const maxLoss = Math.max(1, ...history.map((h) => h.lossP));
+  const xFor = (i) => (n === 1 ? padL + plotW / 2 : padL + (plotW * i) / (n - 1));
+  const yWin = (v) => padT + plotH * (1 - Math.max(0, Math.min(1, v)));
+  const yLoss = (v) => padT + plotH * (1 - Math.max(0, Math.min(1, v / maxLoss)));
+
+  // policy loss
+  ctx.strokeStyle = "#e7b44c";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  history.forEach((h, i) => {
+    const px = xFor(i);
+    const py = yLoss(h.lossP);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // win rate
+  ctx.strokeStyle = "#4ecb8f";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  history.forEach((h, i) => {
+    const px = xFor(i);
+    const py = yWin(h.winRate);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  for (const [color, value, yFn] of [
+    ["#e7b44c", "lossP", yLoss],
+    ["#4ecb8f", "winRate", yWin],
+  ]) {
+    ctx.fillStyle = color;
+    history.forEach((h, i) => {
+      ctx.beginPath();
+      ctx.arc(xFor(i), yFn(h[value]), 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  ctx.fillStyle = "rgba(152,161,178,.75)";
+  ctx.textAlign = "center";
+  history.forEach((h, i) => ctx.fillText(`gen ${h.generation}`, xFor(i), H - 9));
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "rgba(231,180,76,.75)";
+  ctx.fillText(`loss scale 0–${maxLoss.toFixed(1)}`, padL, padT - 4);
+}
+
+/* ------------------------------------------------------------------ */
+/* Training                                                            */
+/* ------------------------------------------------------------------ */
+
+async function start() {
+  if (running) return;
+  const config = readConfig();
+  lastConfig = config;
+  history = [];
+  lastModel = null;
+  lastBest = null;
+  running = true;
+  startedAt = Date.now();
+  $("log").textContent = "";
+  $("elapsed").textContent = "0s";
+  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin"].forEach((id) => {
+    $(id).textContent = "—";
+    $(id).className = "";
+  });
+  setBar("gameBar", 0);
+  setBar("trainBar", 0);
+  drawChart();
+  setRunningUI(true);
+  setPhase("Starting…");
+
+  logLine(`Training ${VARIANTS[config.variant].name} · ${config.players} players · ${config.gamesPerGen} games/gen`);
+  logLine(`Net ${config.hidden} hidden units · ${config.epochs} epochs · lr ${config.lr}`);
+  logLine(`Seat evaluation against the heuristic with ε=${config.evalEpsilon}`);
+
+  timer = setInterval(() => {
+    $("elapsed").textContent = fmtTime(Date.now() - startedAt);
+  }, 500);
+
+  trainer = new SelfPlayTrainer(config, {
+    onStatus: (text) => setPhase(text),
+    onLog: (text) => logLine(text),
+
+    onProgress: (p) => {
+      if (p.phase === "self-play") {
+        setBar("gameBar", p.game / p.games);
+        setBar("trainBar", 0);
+        updateStats({ gen: p.generation, samples: p.samples });
+      } else if (p.phase === "train") {
+        setBar("gameBar", 1);
+        setBar("trainBar", ((p.epoch - 1) + p.batch / p.batches) / p.epochs);
+        updateStats({
+          gen: p.generation,
+          lossP: p.lossP,
+          lossV: p.lossV,
+          accuracy: p.accuracy,
+        });
+      }
+      $("elapsed").textContent = fmtTime(p.elapsed);
+    },
+
+    onGeneration: (g) => {
+      history.push(g);
+      drawChart();
+      updateStats({
+        gen: g.generation,
+        samples: g.samples,
+        lossP: g.lossP,
+        lossV: g.lossV,
+        accuracy: g.accuracy,
+        winRate: g.winRate,
+      });
+    },
+
+    onDone: ({ stopped, model, best, elapsed }) => {
+      lastModel = model;
+      lastBest = best;
+      $("elapsed").textContent = fmtTime(elapsed);
+      setBar("gameBar", stopped ? 0 : 1);
+      setBar("trainBar", stopped ? 0 : 1);
+      setPhase(stopped ? "Stopped" : "Finished");
+      logLine(stopped ? "Stopped by user." : `Finished in ${fmtTime(elapsed)}.`);
+      if (best) {
+        logLine(`Best: generation ${best.generation} · ${(best.winRate * 100).toFixed(0)}% vs heuristic · policy ${best.lossP.toFixed(3)}`);
+      }
+      logLine("Model ready — use Download model.json.");
+    },
+
+    onError: (err) => {
+      logLine(`Error: ${err.message}`, true);
+      setPhase("Error — see log");
+    },
+  });
+
+  await trainer.run();
+  running = false;
+  clearInterval(timer);
+  timer = null;
+  setRunningUI(false);
+}
+
+/* ------------------------------------------------------------------ */
+/* Wiring                                                              */
+/* ------------------------------------------------------------------ */
+
+$("cfgVariant").innerHTML = VARIANT_ORDER
+  .map((v) => `<option value="${v}">${VARIANTS[v].name} (${VARIANTS[v].tickets.length} tickets)</option>`)
+  .join("");
+
+$("cfgPreset").addEventListener("change", () => {
+  if ($("cfgPreset").value !== "custom") applyPreset($("cfgPreset").value);
+});
+
+document.querySelectorAll(".setup input, .setup select").forEach((node) => {
+  if (node.id === "cfgPreset") return;
+  node.addEventListener("change", markCustom);
+});
+
+$("startBtn").addEventListener("click", () => { start(); });
+
+$("pauseBtn").addEventListener("click", () => {
+  if (!trainer || !running) return;
+  if (trainer.paused) {
+    trainer.resume();
+    $("pauseBtn").textContent = "Pause";
+    setPhase("Resumed");
+  } else {
+    trainer.pause();
+    $("pauseBtn").textContent = "Resume";
+    setPhase("Paused");
+  }
+});
+
+$("stopBtn").addEventListener("click", () => {
+  if (!trainer || !running) return;
+  $("stopBtn").disabled = true;
+  setPhase("Stopping…");
+  trainer.stop();
+});
+
+$("downloadBtn").addEventListener("click", () => {
+  if (!lastModel) return;
+  const variant = lastConfig?.variant ?? "usa";
+  const gen = lastBest?.generation ?? "final";
+  const blob = new Blob([JSON.stringify(lastModel, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ttr-${variant}-gen${gen}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+});
+
+window.addEventListener("beforeunload", (e) => {
+  if (!running) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
+
+applyPreset("standard");
+drawChart();
+})();
+  </script>
+</body>
+</html>

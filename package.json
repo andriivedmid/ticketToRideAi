@@ -1,0 +1,17 @@
+{
+  "name": "ticket-to-ride-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ticket to Ride (USA) engine, browser game and neural-network self-play harness",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "gen:tickets": "node scripts/gen-tickets.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "selfplay": "node src/train/selfplay.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

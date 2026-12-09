@@ -1,0 +1,3957 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#12141a" />
+  <title>Ticket to Ride — AI lab</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚂</text></svg>" />
+  <style>
+:root {
+  --bg: #101218;
+  --bg2: #151821;
+  --panel: #1c2029;
+  --panel2: #232835;
+  --line: #2b3240;
+  --text: #eae3d4;
+  --muted: #98a1b2;
+  --faint: #6b7486;
+  --gold: #e7b44c;
+  --parchment: #f2e9d8;
+  --shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(1200px 700px at 15% -10%, #1e2431 0%, transparent 60%),
+    radial-gradient(900px 600px at 110% 20%, #1a1e29 0%, transparent 55%),
+    var(--bg);
+  color: var(--text);
+  font: 13.5px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button { font: inherit; }
+
+.shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------- topbar */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(18, 21, 28, 0.72);
+  backdrop-filter: blur(8px);
+  z-index: 5;
+}
+
+.brand { display: flex; align-items: center; gap: 11px; min-width: 210px; }
+
+.logo {
+  width: 38px; height: 38px;
+  display: grid; place-items: center;
+  font-size: 19px;
+  border-radius: 11px;
+  background: linear-gradient(160deg, #f0c46c, #c98f2c);
+  box-shadow: 0 4px 14px rgba(231, 180, 76, 0.25);
+}
+
+.brand-text h1 {
+  margin: 0;
+  font: 600 16px/1.15 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.3px;
+}
+
+.brand-text p {
+  margin: 2px 0 0;
+  font-size: 10.5px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.score-strip {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+}
+.score-strip::-webkit-scrollbar { display: none; }
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.pill.current {
+  border-color: rgba(231, 180, 76, 0.6);
+  box-shadow: 0 0 0 1px rgba(231, 180, 76, 0.18), 0 0 18px rgba(231, 180, 76, 0.12);
+}
+.pill .dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.pill .pname { font-weight: 600; }
+.pill .pstat { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill .you {
+  font-size: 9px; letter-spacing: 1px; text-transform: uppercase;
+  color: var(--gold); border: 1px solid rgba(231,180,76,.4);
+  padding: 1px 5px; border-radius: 4px;
+}
+
+.top-actions { margin-left: auto; display: flex; gap: 8px; }
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 7px 13px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.btn:hover:not(:disabled) { background: #2b3140; border-color: #3a4354; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn.ghost { background: transparent; }
+.btn.gold {
+  background: linear-gradient(160deg, #f1c76f, #cd932e);
+  color: #241a08;
+  border: none;
+  font-weight: 650;
+  padding: 9px 18px;
+  box-shadow: 0 6px 18px rgba(231, 180, 76, 0.22);
+}
+.btn.gold:hover { background: linear-gradient(160deg, #f6d084, #d79d36); }
+.btn.mini {
+  margin-left: auto;
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 7px;
+  color: var(--gold);
+  border-color: rgba(231, 180, 76, 0.35);
+  background: rgba(231, 180, 76, 0.08);
+}
+.btn.mini:hover:not(:disabled) { background: rgba(231, 180, 76, 0.16); }
+.btn.mini:disabled { color: var(--faint); border-color: var(--line); background: transparent; }
+
+/* ---------------------------------------------------------------- layout */
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 348px;
+  gap: 14px;
+  padding: 14px 16px 16px;
+}
+
+.board-panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.board-frame {
+  flex: 1;
+  min-height: 0;
+  border-radius: 16px;
+  border: 1px solid #3a3225;
+  background:
+    radial-gradient(120% 90% at 50% 0%, #f7f0e2 0%, #ecdfc8 55%, #e3d3b8 100%);
+  box-shadow: var(--shadow), inset 0 0 80px rgba(120, 92, 44, 0.16);
+  overflow: hidden;
+  position: relative;
+}
+
+.board-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 60% at 50% 45%, transparent 55%, rgba(104, 76, 33, 0.14) 100%);
+  mix-blend-mode: multiply;
+}
+
+#board { display: block; width: 100%; height: 100%; }
+
+.sidebar {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding-right: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #343c4c transparent;
+}
+
+.panel {
+  background: linear-gradient(180deg, rgba(35, 40, 52, 0.9), rgba(28, 32, 41, 0.92));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 13px;
+}
+
+.panel h3 {
+  margin: 0 0 9px;
+  font-size: 10.5px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.count { margin-left: auto; letter-spacing: 0.5px; color: var(--muted); text-transform: none; font-size: 11px; }
+
+/* ---------------------------------------------------------------- turn */
+
+.turn-panel { padding: 13px; }
+
+.turn-line { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.turn-line b { font-size: 14px; }
+.turn-line .dot { width: 11px; height: 11px; border-radius: 50%; }
+
+.turn-sub { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+
+.meta {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  gap: 10px;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.meta b { color: var(--muted); font-weight: 600; }
+
+.thinking { display: inline-flex; gap: 3px; margin-left: 6px; }
+.thinking i {
+  width: 4px; height: 4px; border-radius: 50%; background: var(--gold);
+  animation: blink 1.1s infinite;
+}
+.thinking i:nth-child(2) { animation-delay: 0.18s; }
+.thinking i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes blink { 0%, 60%, 100% { opacity: 0.25; } 30% { opacity: 1; } }
+
+/* ---------------------------------------------------------------- cards */
+
+.hand {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.chip {
+  position: relative;
+  height: 44px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 15px;
+  color: rgba(20, 16, 10, 0.82);
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+.chip.zero { opacity: 0.28; }
+.chip.loco {
+  background: linear-gradient(135deg, #2c3341, #1b2029);
+  color: #f3d489;
+  border-color: #4a3f24;
+  font-size: 17px;
+}
+.chip .lbl {
+  position: absolute; bottom: 2px; left: 0; right: 0;
+  text-align: center; font-size: 7.5px; letter-spacing: 0.6px;
+  text-transform: uppercase; opacity: 0.65; font-weight: 600;
+}
+
+.faceup { display: flex; gap: 6px; }
+
+.cardBtn {
+  flex: 1;
+  height: 62px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  position: relative;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 700;
+  color: rgba(20, 16, 10, 0.8);
+  transition: transform 0.12s, box-shadow 0.12s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+.cardBtn.loco { color: #f3d489; }
+.cardBtn:disabled { cursor: default; opacity: 0.4; filter: saturate(0.6); }
+.cardBtn.playable { outline: 2px solid rgba(231, 180, 76, 0.85); outline-offset: 1px; }
+.cardBtn.playable:hover { transform: translateY(-3px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
+
+.deck-btn {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px;
+  font-size: 12px;
+  letter-spacing: 0.3px;
+}
+.deck-btn.playable { border-color: rgba(231, 180, 76, 0.6); color: var(--gold); }
+
+.tickets { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; }
+
+.ticket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #171b23;
+  border: 1px solid var(--line);
+  border-left: 3px solid #4a5265;
+  font-size: 11.5px;
+}
+.ticket.done { border-left-color: #48a97b; background: #16211d; }
+.ticket .troute { flex: 1; min-width: 0; color: #d9d3c6; }
+.ticket .troute b { font-weight: 600; }
+.ticket .tpts {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--gold);
+}
+.ticket .tick { color: #48a97b; font-size: 13px; }
+
+/* ---------------------------------------------------------------- log */
+
+.log-panel { flex: 1; min-height: 130px; display: flex; flex-direction: column; }
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  flex: 1;
+  max-height: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+}
+.log li {
+  color: var(--muted);
+  padding-left: 10px;
+  position: relative;
+  line-height: 1.35;
+}
+.log li::before {
+  content: "";
+  position: absolute; left: 0; top: 6px;
+  width: 4px; height: 4px; border-radius: 50%;
+  background: var(--faint);
+}
+.log li.claim { color: #d7d0c1; }
+.log li.claim::before { background: var(--gold); }
+.log li.end { color: #e9c7a8; }
+
+/* ---------------------------------------------------------------- board */
+
+.route { cursor: default; }
+.route .hit { pointer-events: stroke; }
+.route.legal { cursor: pointer; }
+.route.legal:hover .hit { stroke: rgba(233, 182, 76, 0.32); }
+.route:focus { outline: none; }
+.route:focus-visible .hit { stroke: rgba(90, 140, 230, 0.55); }
+
+.city { pointer-events: none; }
+.city text {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 10.5px;
+  letter-spacing: 0.2px;
+  fill: #40372a;
+  paint-order: stroke;
+  stroke: #f6eedf;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.hint {
+  position: absolute;
+  left: 22px;
+  bottom: 20px;
+  max-width: 70%;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(18, 20, 26, 0.86);
+  border: 1px solid rgba(231, 180, 76, 0.25);
+  color: #e7dfd0;
+  font-size: 12px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+.hint.show { opacity: 1; transform: translateY(0); }
+
+/* ---------------------------------------------------------------- overlay */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(8, 10, 14, 0.72);
+  backdrop-filter: blur(8px);
+  z-index: 50;
+  animation: fade 0.2s ease-out;
+}
+.overlay.hidden { display: none; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+.overlay-card {
+  width: 100%;
+  max-width: 560px;
+  background:
+    radial-gradient(120% 100% at 50% 0%, #262b37 0%, #1c212b 60%, #181c25 100%);
+  border: 1px solid #353d4d;
+  border-radius: 20px;
+  padding: 24px 26px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+  animation: pop 0.22s ease-out;
+}
+@keyframes pop { from { transform: translateY(10px) scale(0.985); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.overlay-card h2 {
+  margin: 0 0 6px;
+  font: 600 24px/1.2 Georgia, serif;
+  letter-spacing: 0.2px;
+}
+.overlay-card .kicker {
+  font-size: 10px;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 10px;
+  font-weight: 650;
+}
+.overlay-card p { color: var(--muted); margin: 0 0 14px; font-size: 13px; }
+.overlay-card p.fine { color: var(--faint); font-size: 11px; margin: 10px 0 0; }
+
+.field { margin: 0 0 13px; }
+.field > label {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin-bottom: 7px;
+  font-weight: 650;
+}
+
+.seg { display: flex; gap: 7px; flex-wrap: wrap; }
+.seg button {
+  flex: 1;
+  min-width: 74px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #171b23;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.seg button:hover { border-color: #3d4759; color: var(--text); }
+.seg button.on {
+  border-color: rgba(231, 180, 76, 0.65);
+  background: rgba(231, 180, 76, 0.1);
+  color: var(--gold);
+  box-shadow: inset 0 0 0 1px rgba(231, 180, 76, 0.15);
+}
+.seg button small { display: block; font-size: 10px; opacity: 0.7; margin-top: 2px; }
+
+.setup-actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+.setup-actions .btn.gold { flex: 1; padding: 11px; font-size: 14px; }
+
+.btn.link {
+  display: block;
+  margin: 10px 0 4px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+  text-decoration: none;
+}
+.btn.link:hover { color: var(--gold); background: none; }
+
+.variant-note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--faint);
+  min-height: 16px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.check.disabled { opacity: 0.45; cursor: default; }
+.check input { accent-color: var(--gold); }
+
+.state-json {
+  width: 100%;
+  height: min(38vh, 300px);
+  margin-top: 12px;
+  background: #0f1218;
+  color: #d8e0ef;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+  tab-size: 2;
+}
+.state-json:focus { outline: none; border-color: rgba(231, 180, 76, 0.5); }
+.state-error {
+  color: #ff9b9b;
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  margin-top: 8px;
+  min-height: 14px;
+}
+
+.seed-row { display: flex; gap: 8px; align-items: center; }
+.seed-row input {
+  flex: 1;
+  background: #12151c;
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 9px;
+  padding: 8px 11px;
+  font-variant-numeric: tabular-nums;
+}
+.seed-row input:focus { outline: none; border-color: rgba(231, 180, 76, 0.5); }
+
+/* ticket picker */
+
+.pick-grid { display: flex; gap: 12px; margin: 18px 0 4px; flex-wrap: wrap; }
+
+.pick {
+  flex: 1;
+  min-width: 128px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #f2e9d8;
+  color: #332b1f;
+  padding: 13px 13px 11px;
+  cursor: pointer;
+  position: relative;
+  text-align: left;
+  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.pick:hover { transform: translateY(-2px); }
+.pick .pfrom, .pick .pto {
+  font-family: Georgia, serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.pick .parrow { color: #8a7c62; font-size: 11px; margin: 3px 0; }
+.pick .ppts {
+  margin-top: 9px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #8a5a12;
+  font-variant-numeric: tabular-nums;
+}
+.pick .ppts small { font-size: 10px; color: #8a7c62; font-weight: 500; margin-left: 3px; }
+.pick .pcheck {
+  position: absolute;
+  top: 9px; right: 9px;
+  width: 20px; height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid #b3a68c;
+  display: grid; place-items: center;
+  font-size: 12px;
+  color: transparent;
+  background: rgba(255, 255, 255, 0.35);
+}
+.pick.sel {
+  border-color: #c9912c;
+  box-shadow: 0 0 0 2px rgba(201, 145, 44, 0.55), 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+.pick.sel .pcheck { background: #c9912c; border-color: #c9912c; color: #fff; }
+.pick.sel::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(201, 145, 44, 0.08), transparent 40%);
+  pointer-events: none;
+}
+
+.pick-note { font-size: 12px; color: var(--muted); }
+
+/* game over */
+
+.results { width: 100%; border-collapse: collapse; margin: 16px 0 4px; font-size: 13px; }
+.results th {
+  text-align: right;
+  font-size: 10px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--faint);
+  font-weight: 600;
+  padding: 0 0 8px;
+}
+.results th:first-child { text-align: left; }
+.results td { padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); text-align: right; font-variant-numeric: tabular-nums; }
+.results td:first-child { text-align: left; }
+.results tr.win td { color: var(--gold); }
+.results .who { display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); }
+.results .who .dot { width: 9px; height: 9px; border-radius: 50%; }
+.results tr.win .who { color: var(--gold); }
+.results .tnote { display: block; font-size: 10px; color: var(--faint); }
+
+.winner-line { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 15px; }
+.winner-line .big { font: 600 20px Georgia, serif; color: var(--gold); }
+
+/* ---------------------------------------------------------------- responsive */
+
+@media (max-width: 980px) {
+  .shell { height: auto; min-height: 100vh; overflow: visible; }
+  .main { grid-template-columns: 1fr; }
+  .board-frame { aspect-ratio: 1000 / 720; }
+  .sidebar { max-height: none; }
+  .topbar { flex-wrap: wrap; gap: 10px; }
+  .score-strip { order: 3; width: 100%; flex-basis: 100%; }
+}
+
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">🚂</span>
+        <div class="brand-text">
+          <h1>Ticket to Ride</h1>
+          <p>USA board · self-play lab</p>
+        </div>
+      </div>
+      <div id="scoreStrip" class="score-strip"></div>
+      <div class="top-actions">
+        <button id="stateBtn" class="btn ghost" type="button">Position</button>
+        <button id="newGameBtn" class="btn ghost" type="button">New game</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="board-panel">
+        <div class="board-frame">
+          <svg id="board" viewBox="0 0 1000 720" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Ticket to Ride USA map"></svg>
+        </div>
+        <div id="hint" class="hint" role="status" aria-live="polite"></div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel turn-panel" id="turnPanel"></section>
+
+        <section class="panel">
+          <h3>Your hand <span id="handCount" class="count"></span></h3>
+          <div id="hand" class="hand"></div>
+        </section>
+
+        <section class="panel">
+          <h3>Face-up <span id="deckCount" class="count"></span></h3>
+          <div id="faceUp" class="faceup"></div>
+          <button id="deckBtn" class="btn deck-btn" type="button">Draw blind</button>
+        </section>
+
+        <section class="panel">
+          <h3>Destination tickets <button id="ticketsBtn" class="btn mini" type="button">Draw 3</button></h3>
+          <div id="tickets" class="tickets"></div>
+        </section>
+
+        <section class="panel log-panel">
+          <h3>Log</h3>
+          <ol id="log" class="log"></ol>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div id="overlay" class="overlay hidden">
+    <div id="overlayCard" class="overlay-card" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <script>
+(() => {
+"use strict";
+
+/* ---- src/engine/constants.js ---- */
+// Shared, rules-level constants for the USA base game.
+
+const COLORS = [
+  "red", "orange", "yellow", "green", "blue", "purple", "black", "white",
+];
+
+// Card ids 0..7 are the wagon colours above, 8 is a locomotive (wild).
+const LOCO = 8;
+const CARD_TYPES = 9;
+const GRAY = "gray";
+
+const COLOR_INDEX = Object.fromEntries(COLORS.map((c, i) => [c, i]));
+
+const START_TRAINS = 45;
+const TRAIN_CARDS_PER_COLOR = 12;
+const LOCOMOTIVES = 14;
+
+const START_HAND = 4;
+const MAX_PLAYERS = 5;
+
+// Points for claiming a route of 1..6 cars (index = length).
+const ROUTE_POINTS = [0, 1, 2, 4, 7, 10, 15];
+
+// Physical train colours for players (distinct from wagon colours).
+const PLAYER_COLORS = [
+  "#e05561", "#2ea888", "#5b6ef5", "#e2a83c", "#8e6fb8",
+];
+const PLAYER_NAMES = ["Red", "Green", "Blue", "Gold", "Purple"];
+
+// How many tickets of a single hand are encoded into an observation.
+const TICKET_SLOTS = 20;
+// Most destination tickets revealed while choosing (Mega deals 5).
+const MAX_PENDING_TICKETS = 5;
+// Keep-subset actions: bitmasks 1..(2^5 - 1).
+const KEEP_ACTION_COUNT = 31;
+
+/* ---- src/engine/map.js ---- */
+// Ticket to Ride (USA) board data.
+// City coordinates are normalised (0..1), y measured from the TOP.
+// Routes reference city indices in CITIES; parallel entries are double routes.
+const CITIES = [
+  { id: "Atlanta", name: "Atlanta", x: 0.7806, y: 0.6331 },
+  { id: "Boston", name: "Boston", x: 0.9452, y: 0.2064 },
+  { id: "Calgary", name: "Calgary", x: 0.2347, y: 0.1285 },
+  { id: "Charleston", name: "Charleston", x: 0.8719, y: 0.6436 },
+  { id: "Chicago", name: "Chicago", x: 0.6839, y: 0.4036 },
+  { id: "Dallas", name: "Dallas", x: 0.5545, y: 0.779 },
+  { id: "Denver", name: "Denver", x: 0.3903, y: 0.5489 },
+  { id: "Duluth", name: "Duluth", x: 0.5636, y: 0.3142 },
+  { id: "El Paso", name: "El Paso", x: 0.3777, y: 0.8146 },
+  { id: "Helena", name: "Helena", x: 0.3327, y: 0.3225 },
+  { id: "Houston", name: "Houston", x: 0.5954, y: 0.8371 },
+  { id: "Kansas City", name: "Kansas City", x: 0.5549, y: 0.5228 },
+  { id: "Las Vegas", name: "Las Vegas", x: 0.2075, y: 0.6645 },
+  { id: "Little Rock", name: "Little Rock", x: 0.6233, y: 0.6556 },
+  { id: "Los Angeles", name: "Los Angeles", x: 0.1447, y: 0.7497 },
+  { id: "Miami", name: "Miami", x: 0.9037, y: 0.8747 },
+  { id: "Montreal", name: "Montreal", x: 0.8754, y: 0.1223 },
+  { id: "Nashville", name: "Nashville", x: 0.731, y: 0.5814 },
+  { id: "New Orleans", name: "New Orleans", x: 0.686, y: 0.8198 },
+  { id: "New York", name: "New York", x: 0.8939, y: 0.3163 },
+  { id: "Oklahoma City", name: "Oklahoma City", x: 0.5354, y: 0.6499 },
+  { id: "Omaha", name: "Omaha", x: 0.5347, y: 0.4485 },
+  { id: "Phoenix", name: "Phoenix", x: 0.2616, y: 0.7597 },
+  { id: "Pittsburgh", name: "Pittsburgh", x: 0.8116, y: 0.3821 },
+  { id: "Portland", name: "Portland", x: 0.0823, y: 0.3095 },
+  { id: "Raleigh", name: "Raleigh", x: 0.8447, y: 0.5479 },
+  { id: "Saint Louis", name: "Saint Louis", x: 0.6383, y: 0.5254 },
+  { id: "Salt Lake City", name: "Salt Lake City", x: 0.2626, y: 0.5035 },
+  { id: "San Francisco", name: "San Francisco", x: 0.0684, y: 0.5976 },
+  { id: "Santa Fe", name: "Santa Fe", x: 0.383, y: 0.6818 },
+  { id: "Sault St. Marie", name: "Sault St. Marie", x: 0.6885, y: 0.2174 },
+  { id: "Seattle", name: "Seattle", x: 0.1036, y: 0.2331 },
+  { id: "Toronto", name: "Toronto", x: 0.7952, y: 0.2483 },
+  { id: "Vancouver", name: "Vancouver", x: 0.1081, y: 0.1542 },
+  { id: "Washington", name: "Washington", x: 0.9016, y: 0.4491 },
+  { id: "Winnipeg", name: "Winnipeg", x: 0.4534, y: 0.1447 },
+];
+
+const ROUTES = [
+  { a: 33, b: 2, len: 3, color: "gray" },
+  { a: 33, b: 31, len: 1, color: "gray" },
+  { a: 33, b: 31, len: 1, color: "gray" },
+  { a: 31, b: 2, len: 4, color: "gray" },
+  { a: 31, b: 9, len: 6, color: "yellow" },
+  { a: 31, b: 24, len: 1, color: "gray" },
+  { a: 31, b: 24, len: 1, color: "gray" },
+  { a: 24, b: 27, len: 6, color: "blue" },
+  { a: 24, b: 28, len: 5, color: "green" },
+  { a: 24, b: 28, len: 5, color: "purple" },
+  { a: 28, b: 27, len: 5, color: "orange" },
+  { a: 28, b: 27, len: 5, color: "white" },
+  { a: 28, b: 14, len: 3, color: "yellow" },
+  { a: 28, b: 14, len: 3, color: "purple" },
+  { a: 14, b: 12, len: 2, color: "gray" },
+  { a: 14, b: 22, len: 3, color: "gray" },
+  { a: 14, b: 8, len: 6, color: "black" },
+  { a: 2, b: 35, len: 6, color: "white" },
+  { a: 2, b: 9, len: 4, color: "gray" },
+  { a: 9, b: 35, len: 4, color: "blue" },
+  { a: 9, b: 27, len: 3, color: "purple" },
+  { a: 9, b: 6, len: 4, color: "green" },
+  { a: 9, b: 7, len: 6, color: "orange" },
+  { a: 9, b: 21, len: 5, color: "red" },
+  { a: 27, b: 6, len: 3, color: "red" },
+  { a: 27, b: 6, len: 3, color: "yellow" },
+  { a: 12, b: 27, len: 3, color: "orange" },
+  { a: 22, b: 6, len: 5, color: "white" },
+  { a: 22, b: 29, len: 3, color: "gray" },
+  { a: 22, b: 8, len: 3, color: "gray" },
+  { a: 35, b: 30, len: 6, color: "gray" },
+  { a: 35, b: 7, len: 4, color: "black" },
+  { a: 7, b: 30, len: 3, color: "gray" },
+  { a: 7, b: 32, len: 6, color: "purple" },
+  { a: 7, b: 4, len: 3, color: "red" },
+  { a: 7, b: 21, len: 2, color: "gray" },
+  { a: 7, b: 21, len: 2, color: "gray" },
+  { a: 21, b: 4, len: 4, color: "blue" },
+  { a: 21, b: 11, len: 1, color: "gray" },
+  { a: 21, b: 11, len: 1, color: "gray" },
+  { a: 11, b: 26, len: 2, color: "blue" },
+  { a: 11, b: 26, len: 2, color: "purple" },
+  { a: 11, b: 20, len: 2, color: "gray" },
+  { a: 11, b: 20, len: 2, color: "gray" },
+  { a: 20, b: 13, len: 2, color: "gray" },
+  { a: 20, b: 5, len: 2, color: "gray" },
+  { a: 20, b: 5, len: 2, color: "gray" },
+  { a: 5, b: 13, len: 2, color: "gray" },
+  { a: 5, b: 10, len: 1, color: "gray" },
+  { a: 5, b: 10, len: 1, color: "gray" },
+  { a: 10, b: 18, len: 2, color: "gray" },
+  { a: 8, b: 10, len: 6, color: "green" },
+  { a: 8, b: 5, len: 4, color: "red" },
+  { a: 8, b: 20, len: 5, color: "yellow" },
+  { a: 8, b: 29, len: 2, color: "gray" },
+  { a: 29, b: 20, len: 3, color: "blue" },
+  { a: 20, b: 6, len: 4, color: "red" },
+  { a: 29, b: 6, len: 2, color: "gray" },
+  { a: 6, b: 11, len: 4, color: "black" },
+  { a: 6, b: 11, len: 4, color: "orange" },
+  { a: 6, b: 21, len: 4, color: "purple" },
+  { a: 18, b: 15, len: 6, color: "red" },
+  { a: 18, b: 0, len: 4, color: "orange" },
+  { a: 18, b: 0, len: 4, color: "yellow" },
+  { a: 18, b: 13, len: 3, color: "green" },
+  { a: 13, b: 17, len: 3, color: "white" },
+  { a: 13, b: 26, len: 2, color: "gray" },
+  { a: 26, b: 17, len: 2, color: "gray" },
+  { a: 26, b: 23, len: 5, color: "green" },
+  { a: 26, b: 4, len: 2, color: "green" },
+  { a: 26, b: 4, len: 2, color: "white" },
+  { a: 4, b: 23, len: 3, color: "black" },
+  { a: 4, b: 23, len: 3, color: "orange" },
+  { a: 4, b: 32, len: 4, color: "white" },
+  { a: 30, b: 16, len: 5, color: "black" },
+  { a: 32, b: 16, len: 3, color: "gray" },
+  { a: 30, b: 32, len: 2, color: "gray" },
+  { a: 32, b: 23, len: 2, color: "gray" },
+  { a: 23, b: 19, len: 2, color: "white" },
+  { a: 23, b: 19, len: 2, color: "green" },
+  { a: 23, b: 34, len: 2, color: "gray" },
+  { a: 23, b: 25, len: 2, color: "gray" },
+  { a: 17, b: 25, len: 3, color: "black" },
+  { a: 17, b: 0, len: 1, color: "gray" },
+  { a: 17, b: 23, len: 4, color: "yellow" },
+  { a: 0, b: 15, len: 5, color: "blue" },
+  { a: 0, b: 3, len: 2, color: "gray" },
+  { a: 0, b: 25, len: 2, color: "gray" },
+  { a: 0, b: 25, len: 2, color: "gray" },
+  { a: 3, b: 15, len: 4, color: "purple" },
+  { a: 25, b: 3, len: 2, color: "gray" },
+  { a: 25, b: 34, len: 2, color: "gray" },
+  { a: 25, b: 34, len: 2, color: "gray" },
+  { a: 34, b: 19, len: 2, color: "orange" },
+  { a: 34, b: 19, len: 2, color: "black" },
+  { a: 19, b: 1, len: 2, color: "yellow" },
+  { a: 19, b: 1, len: 2, color: "red" },
+  { a: 19, b: 16, len: 3, color: "blue" },
+  { a: 1, b: 16, len: 2, color: "gray" },
+  { a: 1, b: 16, len: 2, color: "gray" },
+];
+
+const TICKETS = [
+  { a: 14, b: 19, points: 21 },
+  { a: 7, b: 10, points: 8 },
+  { a: 30, b: 17, points: 8 },
+  { a: 19, b: 0, points: 6 },
+  { a: 24, b: 17, points: 17 },
+  { a: 33, b: 16, points: 20 },
+  { a: 7, b: 8, points: 10 },
+  { a: 32, b: 15, points: 10 },
+  { a: 24, b: 22, points: 11 },
+  { a: 5, b: 19, points: 11 },
+  { a: 2, b: 27, points: 7 },
+  { a: 2, b: 22, points: 13 },
+  { a: 14, b: 15, points: 20 },
+  { a: 35, b: 13, points: 11 },
+  { a: 28, b: 0, points: 17 },
+  { a: 11, b: 10, points: 5 },
+  { a: 14, b: 4, points: 16 },
+  { a: 6, b: 23, points: 11 },
+  { a: 4, b: 29, points: 9 },
+  { a: 33, b: 29, points: 13 },
+  { a: 1, b: 15, points: 12 },
+  { a: 4, b: 18, points: 7 },
+  { a: 16, b: 0, points: 9 },
+  { a: 31, b: 19, points: 22 },
+  { a: 6, b: 8, points: 4 },
+  { a: 9, b: 14, points: 8 },
+  { a: 35, b: 10, points: 12 },
+  { a: 16, b: 18, points: 13 },
+  { a: 30, b: 20, points: 9 },
+  { a: 31, b: 14, points: 9 },
+];
+
+const CITY_INDEX = Object.fromEntries(CITIES.map((c, i) => [c.name, i]));
+
+/* ---- src/engine/tickets.js ---- */
+// Destination tickets for the USA board and its official variants.
+// Generated by scripts/gen-tickets.mjs from LibreLine's USA map definition
+// (compatible with the official digital edition). Do not edit by hand.
+
+const TICKETS_USA = [
+  { a: 35, b: 13, points: 11 },
+  { a: 35, b: 10, points: 12 },
+  { a: 33, b: 29, points: 13 },
+  { a: 33, b: 16, points: 20 },
+  { a: 32, b: 15, points: 10 },
+  { a: 31, b: 19, points: 22 },
+  { a: 31, b: 14, points: 9 },
+  { a: 30, b: 20, points: 9 },
+  { a: 30, b: 17, points: 8 },
+  { a: 28, b: 0, points: 17 },
+  { a: 24, b: 22, points: 11 },
+  { a: 24, b: 17, points: 17 },
+  { a: 19, b: 0, points: 6 },
+  { a: 16, b: 18, points: 13 },
+  { a: 16, b: 0, points: 9 },
+  { a: 14, b: 19, points: 21 },
+  { a: 14, b: 15, points: 20 },
+  { a: 14, b: 4, points: 16 },
+  { a: 11, b: 10, points: 5 },
+  { a: 9, b: 14, points: 8 },
+  { a: 7, b: 8, points: 10 },
+  { a: 6, b: 8, points: 4 },
+  { a: 6, b: 23, points: 11 },
+  { a: 7, b: 10, points: 8 },
+  { a: 4, b: 29, points: 9 },
+  { a: 4, b: 18, points: 7 },
+  { a: 5, b: 19, points: 11 },
+  { a: 1, b: 15, points: 12 },
+  { a: 2, b: 22, points: 13 },
+  { a: 2, b: 27, points: 7 },
+];
+
+const TICKETS_1910 = [
+  { a: 2, b: 17, points: 14 },
+  { a: 4, b: 0, points: 5 },
+  { a: 4, b: 1, points: 7 },
+  { a: 4, b: 19, points: 5 },
+  { a: 6, b: 26, points: 6 },
+  { a: 7, b: 5, points: 7 },
+  { a: 10, b: 34, points: 10 },
+  { a: 11, b: 1, points: 11 },
+  { a: 12, b: 15, points: 21 },
+  { a: 12, b: 19, points: 19 },
+  { a: 14, b: 0, points: 15 },
+  { a: 14, b: 2, points: 12 },
+  { a: 14, b: 20, points: 9 },
+  { a: 16, b: 5, points: 13 },
+  { a: 16, b: 25, points: 7 },
+  { a: 17, b: 19, points: 6 },
+  { a: 19, b: 15, points: 10 },
+  { a: 21, b: 18, points: 8 },
+  { a: 23, b: 18, points: 8 },
+  { a: 22, b: 1, points: 19 },
+  { a: 24, b: 10, points: 16 },
+  { a: 24, b: 23, points: 19 },
+  { a: 27, b: 4, points: 11 },
+  { a: 27, b: 11, points: 7 },
+  { a: 28, b: 30, points: 17 },
+  { a: 28, b: 34, points: 21 },
+  { a: 30, b: 15, points: 12 },
+  { a: 31, b: 12, points: 10 },
+  { a: 31, b: 20, points: 14 },
+  { a: 26, b: 15, points: 8 },
+  { a: 32, b: 3, points: 6 },
+  { a: 33, b: 6, points: 11 },
+  { a: 33, b: 7, points: 13 },
+  { a: 34, b: 0, points: 4 },
+  { a: 35, b: 29, points: 10 },
+];
+
+// Mega game = 30 USA tickets (four at their 1910-revised values) + 35 1910
+// tickets + the 4 Mystery Train tickets.
+const TICKETS_MEGA = [
+  { a: 1, b: 15, points: 12 },
+  { a: 2, b: 22, points: 13 },
+  { a: 2, b: 27, points: 7 },
+  { a: 4, b: 29, points: 9 },
+  { a: 4, b: 18, points: 7 },
+  { a: 5, b: 19, points: 11 },
+  { a: 6, b: 8, points: 4 },
+  { a: 6, b: 23, points: 11 },
+  { a: 7, b: 10, points: 8 },
+  { a: 7, b: 8, points: 10 },
+  { a: 9, b: 14, points: 8 },
+  { a: 11, b: 10, points: 5 },
+  { a: 14, b: 4, points: 16 },
+  { a: 14, b: 15, points: 19 },
+  { a: 14, b: 19, points: 20 },
+  { a: 16, b: 0, points: 9 },
+  { a: 16, b: 18, points: 13 },
+  { a: 19, b: 0, points: 6 },
+  { a: 24, b: 17, points: 17 },
+  { a: 24, b: 22, points: 11 },
+  { a: 28, b: 0, points: 17 },
+  { a: 30, b: 17, points: 8 },
+  { a: 30, b: 20, points: 8 },
+  { a: 31, b: 14, points: 9 },
+  { a: 31, b: 19, points: 20 },
+  { a: 32, b: 15, points: 10 },
+  { a: 33, b: 16, points: 20 },
+  { a: 33, b: 29, points: 13 },
+  { a: 35, b: 10, points: 12 },
+  { a: 35, b: 13, points: 11 },
+  { a: 1, b: 34, points: 4 },
+  { a: 2, b: 17, points: 14 },
+  { a: 4, b: 0, points: 5 },
+  { a: 4, b: 1, points: 7 },
+  { a: 4, b: 19, points: 5 },
+  { a: 6, b: 26, points: 6 },
+  { a: 7, b: 5, points: 7 },
+  { a: 10, b: 34, points: 10 },
+  { a: 11, b: 1, points: 11 },
+  { a: 12, b: 15, points: 21 },
+  { a: 12, b: 19, points: 19 },
+  { a: 14, b: 0, points: 15 },
+  { a: 14, b: 2, points: 12 },
+  { a: 14, b: 20, points: 9 },
+  { a: 16, b: 4, points: 7 },
+  { a: 16, b: 5, points: 13 },
+  { a: 16, b: 25, points: 7 },
+  { a: 17, b: 19, points: 6 },
+  { a: 19, b: 15, points: 10 },
+  { a: 21, b: 18, points: 8 },
+  { a: 23, b: 18, points: 8 },
+  { a: 22, b: 1, points: 19 },
+  { a: 24, b: 10, points: 16 },
+  { a: 24, b: 23, points: 19 },
+  { a: 27, b: 4, points: 11 },
+  { a: 27, b: 11, points: 7 },
+  { a: 28, b: 30, points: 17 },
+  { a: 28, b: 34, points: 21 },
+  { a: 30, b: 15, points: 12 },
+  { a: 31, b: 12, points: 10 },
+  { a: 31, b: 20, points: 14 },
+  { a: 26, b: 15, points: 8 },
+  { a: 32, b: 3, points: 6 },
+  { a: 33, b: 6, points: 11 },
+  { a: 33, b: 7, points: 13 },
+  { a: 33, b: 24, points: 2 },
+  { a: 34, b: 0, points: 4 },
+  { a: 35, b: 21, points: 6 },
+  { a: 35, b: 29, points: 10 },
+];
+
+// Big Cities: 35 tickets that touch Chicago, Dallas, Houston, Los Angeles,
+// Miami, New York or Seattle.
+const TICKETS_BIG_CITIES = [
+  { a: 1, b: 15, points: 12 },
+  { a: 4, b: 0, points: 5 },
+  { a: 4, b: 1, points: 7 },
+  { a: 4, b: 18, points: 7 },
+  { a: 4, b: 19, points: 5 },
+  { a: 4, b: 29, points: 9 },
+  { a: 5, b: 19, points: 11 },
+  { a: 7, b: 5, points: 7 },
+  { a: 7, b: 10, points: 8 },
+  { a: 9, b: 14, points: 8 },
+  { a: 10, b: 34, points: 10 },
+  { a: 11, b: 10, points: 5 },
+  { a: 12, b: 15, points: 21 },
+  { a: 12, b: 19, points: 19 },
+  { a: 14, b: 0, points: 15 },
+  { a: 14, b: 2, points: 12 },
+  { a: 14, b: 4, points: 16 },
+  { a: 14, b: 15, points: 19 },
+  { a: 14, b: 19, points: 20 },
+  { a: 14, b: 20, points: 9 },
+  { a: 16, b: 4, points: 7 },
+  { a: 16, b: 5, points: 13 },
+  { a: 17, b: 19, points: 6 },
+  { a: 19, b: 0, points: 6 },
+  { a: 19, b: 15, points: 10 },
+  { a: 24, b: 10, points: 16 },
+  { a: 27, b: 4, points: 11 },
+  { a: 30, b: 15, points: 12 },
+  { a: 31, b: 12, points: 10 },
+  { a: 31, b: 14, points: 9 },
+  { a: 31, b: 19, points: 20 },
+  { a: 31, b: 20, points: 14 },
+  { a: 26, b: 15, points: 8 },
+  { a: 32, b: 15, points: 10 },
+  { a: 35, b: 10, points: 12 },
+];
+
+const VARIANTS = {
+  usa: {
+    id: "usa",
+    name: "USA",
+    tagline: "The original 30 tickets.",
+    deal: 3, keepMin: 2,
+    drawCount: 3, keepDrawMin: 1,
+    longestBonus: true, globetrotterBonus: false,
+    tickets: TICKETS_USA,
+  },
+  "1910": {
+    id: "1910",
+    name: "USA 1910",
+    tagline: "35 new tickets and the Globetrotter bonus.",
+    deal: 3, keepMin: 2,
+    drawCount: 3, keepDrawMin: 1,
+    longestBonus: false, globetrotterBonus: true,
+    tickets: TICKETS_1910,
+  },
+  bigcities: {
+    id: "bigcities",
+    name: "Big Cities",
+    tagline: "35 tickets, all touching a major hub. No bonuses.",
+    deal: 4, keepMin: 2,
+    drawCount: 4, keepDrawMin: 1,
+    longestBonus: false, globetrotterBonus: false,
+    tickets: TICKETS_BIG_CITIES,
+  },
+  mega: {
+    id: "mega",
+    name: "Mega Game",
+    tagline: "All 69 tickets, both bonus cards.",
+    deal: 5, keepMin: 3,
+    drawCount: 4, keepDrawMin: 1,
+    longestBonus: true, globetrotterBonus: true,
+    tickets: TICKETS_MEGA,
+  },
+};
+
+const VARIANT_ORDER = ["usa", "1910", "bigcities", "mega"];
+
+/* ---- src/engine/game.js ---- */
+// Pure, deterministic rules engine for Ticket to Ride (USA + 1910 variants).
+//
+// The engine is the single source of truth for the browser UI *and* for AI
+// self-play. Every action is applied to a cloned state, so callers can branch,
+// search or record trajectories without defensive copying.
+//
+// Hidden information (other hands, deck order, ticket deck) lives in the state
+// too. `encode.js` decides what a policy is allowed to see.
+
+
+
+
+
+/* ------------------------------------------------------------------ */
+/* Action space (fixed size, independent of state)                     */
+/* ------------------------------------------------------------------ */
+
+const A_FACEUP = 0;                       // +0..4 face-up slot
+const A_DECK = 5;                         // blind draw
+const A_CLAIM = 6;                        // + route index
+const A_TICKETS = A_CLAIM + ROUTES.length; // draw destination tickets
+const A_KEEP = A_TICKETS + 1;             // + (mask-1), mask 1..31
+const ACTION_COUNT = A_KEEP + KEEP_ACTION_COUNT;
+
+function actionToIndex(a) {
+  switch (a.type) {
+    case "faceUp": return A_FACEUP + a.slot;
+    case "deck": return A_DECK;
+    case "route": return A_CLAIM + a.route;
+    case "tickets": return A_TICKETS;
+    case "keep": return A_KEEP + (a.mask - 1);
+    default: throw new Error(`unknown action ${a.type}`);
+  }
+}
+
+function indexToAction(i) {
+  if (i < A_DECK) return { type: "faceUp", slot: i };
+  if (i === A_DECK) return { type: "deck" };
+  if (i < A_TICKETS) return { type: "route", route: i - A_CLAIM };
+  if (i === A_TICKETS) return { type: "tickets" };
+  return { type: "keep", mask: i - A_KEEP + 1 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+function nextFloat(s) {
+  s.rngState = (s.rngState + 0x6d2b79f5) >>> 0;
+  let t = s.rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function shuffle(arr, s) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(nextFloat(s) * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function popcount(n) {
+  let c = 0;
+  while (n) { c += n & 1; n >>= 1; }
+  return c;
+}
+
+// Routes that share the same unordered city pair are double routes.
+const PAIR_KEY = ROUTES.map((r) => `${Math.min(r.a, r.b)}-${Math.max(r.a, r.b)}`);
+const PARALLEL = ROUTES.map((_, i) => {
+  const out = [];
+  for (let j = 0; j < ROUTES.length; j++) {
+    if (j !== i && PAIR_KEY[j] === PAIR_KEY[i]) out.push(j);
+  }
+  return out;
+});
+
+
+/* ------------------------------------------------------------------ */
+/* Deck factory                                                        */
+/* ------------------------------------------------------------------ */
+
+function buildTrainDeck() {
+  const deck = [];
+  for (let c = 0; c < COLORS.length; c++) {
+    for (let i = 0; i < TRAIN_CARDS_PER_COLOR; i++) deck.push(c);
+  }
+  for (let i = 0; i < LOCOMOTIVES; i++) deck.push(LOCO);
+  return deck;
+}
+
+function drawCard(s) {
+  if (s.deck.length === 0) {
+    if (s.discard.length === 0) return null;
+    s.deck = s.discard;
+    s.discard = [];
+    shuffle(s.deck, s);
+  }
+  return s.deck.pop();
+}
+
+function refillFaceUp(s) {
+  while (s.faceUp.length < 5) {
+    const c = drawCard(s);
+    if (c === null) break;
+    s.faceUp.push(c);
+  }
+  // Three or more face-up locomotives: discard the row and deal a new one.
+  let guard = 0;
+  while (s.faceUp.filter((c) => c === LOCO).length >= 3 && guard++ < 12) {
+    s.discard.push(...s.faceUp);
+    s.faceUp.length = 0;
+    while (s.faceUp.length < 5) {
+      const c = drawCard(s);
+      if (c === null) break;
+      s.faceUp.push(c);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Game creation                                                       */
+/* ------------------------------------------------------------------ */
+
+function createGame(opts = {}) {
+  const numPlayers = Math.max(2, Math.min(5, opts.numPlayers ?? 2));
+  const seed = (opts.seed ?? (Date.now() >>> 0)) >>> 0;
+  const variant = VARIANTS[opts.variant] ? opts.variant : "usa";
+  const rules = VARIANTS[variant];
+  const s = {
+    version: 1,
+    seed,
+    rngState: seed >>> 0,
+    numPlayers,
+    variant,
+    rules,
+    players: [],
+    current: 0,
+    phase: "draft",          // draft | main | drawing | tickets | gameover
+    draftIdx: 0,
+    deck: [],
+    discard: [],
+    faceUp: [],
+    ticketDeck: [],
+    claimed: new Array(ROUTES.length).fill(-1),
+    draftHands: [],
+    pendingTickets: null,
+    drawn: 0,
+    turn: 0,
+    endTriggered: false,
+    remainingTurns: 0,
+    log: [],
+    results: null,
+  };
+
+  s.deck = shuffle(buildTrainDeck(), s);
+
+  for (let i = 0; i < numPlayers; i++) {
+    // Official mulligan: redraw a starting hand containing 3+ locomotives.
+    let hand;
+    let guard = 0;
+    do {
+      hand = new Array(CARD_TYPES).fill(0);
+      for (let k = 0; k < START_HAND; k++) {
+        const c = drawCard(s);
+        if (c === null) break;
+        hand[c]++;
+      }
+      if (hand[LOCO] < 3) break;
+      for (let k = 0; k < CARD_TYPES; k++) s.discard.push(...Array(hand[k]).fill(k));
+      guard++;
+    } while (guard < 8);
+
+    s.players.push({
+      index: i,
+      name: opts.names?.[i] ?? `${PLAYER_NAMES[i]} Line`,
+      isAI: opts.isAI?.[i] ?? true,
+      color: PLAYER_COLORS[i],
+      trains: START_TRAINS,
+      score: 0,
+      hand,
+      tickets: [],
+    });
+  }
+
+  for (let i = 0; i < 5; i++) {
+    const c = drawCard(s);
+    if (c !== null) s.faceUp.push(c);
+  }
+  refillFaceUp(s);
+
+  const ticketPool = shuffle(rules.tickets.map((t) => ({ ...t })), s);
+  s.draftHands = s.players.map(() => ticketPool.splice(0, rules.deal));
+  s.ticketDeck = ticketPool;
+
+  s.pendingTickets = s.draftHands[0];
+  log(s, "draft", `${rules.name}: each player keeps at least ${rules.keepMin} of ${rules.deal} tickets.`);
+  return s;
+}
+
+/* ------------------------------------------------------------------ */
+/* Clone                                                               */
+/* ------------------------------------------------------------------ */
+
+function cloneState(s) {
+  return {
+    ...s,
+    players: s.players.map((p) => ({
+      ...p,
+      hand: p.hand.slice(),
+      tickets: p.tickets.map((t) => ({ ...t })),
+    })),
+    deck: s.deck.slice(),
+    discard: s.discard.slice(),
+    faceUp: s.faceUp.slice(),
+    ticketDeck: s.ticketDeck.slice(),
+    claimed: s.claimed.slice(),
+    draftHands: s.draftHands.map((h) => h.map((t) => ({ ...t }))),
+    pendingTickets: s.pendingTickets ? s.pendingTickets.map((t) => ({ ...t })) : null,
+    log: s.log.slice(-120),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Queries                                                             */
+/* ------------------------------------------------------------------ */
+
+function log(s, kind, msg, player = s.current) {
+  s.log.push({ kind, msg, player, turn: s.turn });
+}
+
+function currentPlayer(s) {
+  return s.players[s.current];
+}
+
+function routeLabel(i) {
+  const r = ROUTES[i];
+  return `${CITIES[r.a].name} – ${CITIES[r.b].name}`;
+}
+
+function paymentFor(s, playerIdx, routeIdx) {
+  const p = s.players[playerIdx];
+  const route = ROUTES[routeIdx];
+  const hand = p.hand;
+  if (route.color === GRAY) {
+    // Gray routes accept any single colour; spend the colour we hold most of.
+    let best = -1;
+    let bestColor = 0;
+    for (let c = 0; c < COLORS.length; c++) {
+      const use = Math.min(hand[c], route.len);
+      if (hand[c] + hand[LOCO] >= route.len && use > best) { best = use; bestColor = c; }
+    }
+    if (best < 0) return null;
+    return { color: bestColor, colorCards: best, locos: route.len - best };
+  }
+  const c = COLOR_INDEX[route.color];
+  if (hand[c] + hand[LOCO] < route.len) return null;
+  const colorCards = Math.min(hand[c], route.len);
+  return { color: c, colorCards, locos: route.len - colorCards };
+}
+
+function canClaim(s, playerIdx, routeIdx) {
+  const p = s.players[playerIdx];
+  const route = ROUTES[routeIdx];
+  if (routeIdx < 0 || routeIdx >= ROUTES.length) return false;
+  if (s.claimed[routeIdx] !== -1) return false;
+  if (p.trains < route.len) return false;
+  // With 2-3 players only one route of a double may be used.
+  if (s.numPlayers <= 3) {
+    for (const j of PARALLEL[routeIdx]) {
+      if (s.claimed[j] !== -1) return false;
+    }
+  }
+  return paymentFor(s, playerIdx, routeIdx) !== null;
+}
+
+function legalActions(s) {
+  const out = [];
+  if (s.phase === "gameover") return out;
+
+  if (s.phase === "draft" || s.phase === "tickets") {
+    const pending = s.pendingTickets ?? [];
+    const min = s.phase === "draft" ? s.rules.keepMin : s.rules.keepDrawMin;
+    const limit = 1 << pending.length;
+    for (let mask = 1; mask < limit; mask++) {
+      if (popcount(mask) >= min) out.push({ type: "keep", mask });
+    }
+    return out;
+  }
+
+  if (s.phase === "main") {
+    for (let r = 0; r < ROUTES.length; r++) {
+      if (canClaim(s, s.current, r)) out.push({ type: "route", route: r });
+    }
+    if (s.ticketDeck.length > 0) out.push({ type: "tickets" });
+  }
+
+  for (let i = 0; i < s.faceUp.length; i++) {
+    // A face-up locomotive is the only card you may draw that turn.
+    if (s.drawn === 0 || s.faceUp[i] !== LOCO) out.push({ type: "faceUp", slot: i });
+  }
+  if (s.deck.length > 0 || s.discard.length > 0) out.push({ type: "deck" });
+  return out;
+}
+
+function actionMask(s) {
+  const mask = new Uint8Array(ACTION_COUNT);
+  for (const a of legalActions(s)) mask[actionToIndex(a)] = 1;
+  return mask;
+}
+
+/* ------------------------------------------------------------------ */
+/* Connectivity                                                        */
+/* ------------------------------------------------------------------ */
+
+function playerAdjacency(s, playerIdx) {
+  const adj = Array.from({ length: CITIES.length }, () => []);
+  for (let i = 0; i < ROUTES.length; i++) {
+    if (s.claimed[i] !== playerIdx) continue;
+    adj[ROUTES[i].a].push(ROUTES[i].b);
+    adj[ROUTES[i].b].push(ROUTES[i].a);
+  }
+  return adj;
+}
+
+function isConnected(s, playerIdx, a, b, adj = playerAdjacency(s, playerIdx)) {
+  if (a === b) return true;
+  const seen = new Uint8Array(CITIES.length);
+  const stack = [a];
+  seen[a] = 1;
+  while (stack.length) {
+    const c = stack.pop();
+    if (c === b) return true;
+    for (const n of adj[c]) {
+      if (!seen[n]) { seen[n] = 1; stack.push(n); }
+    }
+  }
+  return false;
+}
+
+// Longest continuous path of train cars for a player, using each route once.
+// The board is sparse (<=45 claimed routes) so an edge-DFS is fast in practice.
+function longestTrail(s, playerIdx, expansionCap = 4_000_000) {
+  const adj = Array.from({ length: CITIES.length }, () => []);
+  for (let i = 0; i < ROUTES.length; i++) {
+    if (s.claimed[i] !== playerIdx) continue;
+    const r = ROUTES[i];
+    adj[r.a].push([r.b, r.len, i]);
+    adj[r.b].push([r.a, r.len, i]);
+  }
+  const used = new Uint8Array(ROUTES.length);
+  let best = 0;
+  let expansions = 0;
+  let aborted = false;
+
+  function dfs(city, depth) {
+    if (depth > best) best = depth;
+    if (aborted) return;
+    if (++expansions > expansionCap) { aborted = true; return; }
+    for (const [to, len, id] of adj[city]) {
+      if (used[id]) continue;
+      used[id] = 1;
+      dfs(to, depth + len);
+      used[id] = 0;
+      if (aborted) return;
+    }
+  }
+
+  for (let c = 0; c < CITIES.length; c++) {
+    if (adj[c].length === 0) continue;
+    dfs(c, 0);
+    if (aborted) break;
+  }
+  return best;
+}
+
+function ticketStatus(s, playerIdx, adj = playerAdjacency(s, playerIdx)) {
+  return s.players[playerIdx].tickets.map((t) => ({
+    ...t,
+    completed: isConnected(s, playerIdx, t.a, t.b, adj),
+  }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Turn flow                                                           */
+/* ------------------------------------------------------------------ */
+
+function finishGame(s) {
+  const results = [];
+  let maxLongest = 0;
+  for (let i = 0; i < s.numPlayers; i++) {
+    const p = s.players[i];
+    const adj = playerAdjacency(s, i);
+    let ticketPoints = 0;
+    let completedCount = 0;
+    const completed = p.tickets.map((t) => {
+      const ok = isConnected(s, i, t.a, t.b, adj);
+      if (ok) completedCount++;
+      ticketPoints += ok ? t.points : -t.points;
+      return ok;
+    });
+    const longest = longestTrail(s, i);
+    maxLongest = Math.max(maxLongest, longest);
+    results.push({
+      player: i,
+      routePoints: p.score,
+      ticketPoints,
+      ticketsTotal: p.tickets.length,
+      completedCount,
+      longest,
+      longestBonus: 0,
+      globetrotterBonus: 0,
+      bonus: 0,
+      total: p.score + ticketPoints,
+      completed,
+    });
+  }
+  const rules = s.rules ?? VARIANTS.usa;
+  if (rules.longestBonus && maxLongest > 0) {
+    for (const r of results) {
+      if (r.longest === maxLongest) { r.longestBonus = 10; r.total += 10; }
+    }
+  }
+  if (rules.globetrotterBonus) {
+    const maxCompleted = Math.max(...results.map((r) => r.completedCount));
+    if (maxCompleted > 0) {
+      for (const r of results) {
+        if (r.completedCount === maxCompleted) { r.globetrotterBonus = 15; r.total += 15; }
+      }
+    }
+  }
+  for (const r of results) r.bonus = r.longestBonus + r.globetrotterBonus;
+  let bestTotal = -Infinity;
+  for (const r of results) bestTotal = Math.max(bestTotal, r.total);
+  s.results = results;
+  s.winner = results.filter((r) => r.total === bestTotal).map((r) => r.player);
+  s.phase = "gameover";
+  log(s, "end", `Game over. Winner: ${s.winner.map((i) => s.players[i].name).join(", ")}.`);
+}
+
+function endTurn(s, depth = 0) {
+  const p = s.players[s.current];
+  const wasTriggered = s.endTriggered;
+  if (!wasTriggered && p.trains <= 2) {
+    s.endTriggered = true;
+    s.remainingTurns = s.numPlayers - 1;
+    log(s, "end", `${p.name} is down to ${p.trains} trains — final round.`, s.current);
+  }
+  s.current = (s.current + 1) % s.numPlayers;
+  s.drawn = 0;
+  s.phase = "main";
+  s.pendingTickets = null;
+  s.turn++;
+  if (wasTriggered) {
+    s.remainingTurns--;
+    if (s.remainingTurns <= 0) { finishGame(s); return; }
+  }
+  ensureProgress(s, depth + 1);
+}
+
+// If a player has no legal action (e.g. only the drawing half of a turn is
+// left but deck, discard and face-up row are empty), their turn ends.
+// `depth` stops the chain when every remaining player is stuck.
+function ensureProgress(s, depth = 0) {
+  if (depth > s.numPlayers + 2) return;
+  if (s.phase === "main" || s.phase === "drawing") {
+    if (legalActions(s).length === 0) endTurn(s, depth);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Action application                                                  */
+/* ------------------------------------------------------------------ */
+
+function applyAction(state, action) {
+  const s = cloneState(state);
+  applyActionInPlace(s, action);
+  return s;
+}
+
+function applyActionInPlace(s, action) {
+  if (s.phase === "gameover") throw new Error("game is over");
+  const actor = s.phase === "draft" ? s.draftIdx : s.current;
+  const p = s.players[actor];
+
+  switch (action.type) {
+    case "faceUp": {
+      const card = s.faceUp[action.slot];
+      if (card === undefined) throw new Error("bad face-up slot");
+      if (s.drawn > 0 && card === LOCO) throw new Error("loco can only be the first draw");
+      s.faceUp.splice(action.slot, 1);
+      p.hand[card]++;
+      log(s, "draw", `${p.name} takes a ${card === LOCO ? "locomotive" : COLORS[card]} card.`, actor);
+      refillFaceUp(s);
+      if (card === LOCO) { endTurn(s); }
+      else {
+        s.drawn++;
+        if (s.drawn >= 2) endTurn(s); else s.phase = "drawing";
+      }
+      break;
+    }
+    case "deck": {
+      const card = drawCard(s);
+      if (card === null) throw new Error("deck empty");
+      p.hand[card]++;
+      log(s, "draw", `${p.name} draws blind.`, actor);
+      s.drawn++;
+      if (s.drawn >= 2) endTurn(s); else s.phase = "drawing";
+      break;
+    }
+    case "route": {
+      const r = action.route;
+      if (!canClaim(s, actor, r)) throw new Error("cannot claim route");
+      const route = ROUTES[r];
+      const pay = paymentFor(s, actor, r);
+      p.hand[pay.color] -= pay.colorCards;
+      p.hand[LOCO] -= pay.locos;
+      for (let k = 0; k < pay.colorCards; k++) s.discard.push(pay.color);
+      for (let k = 0; k < pay.locos; k++) s.discard.push(LOCO);
+      s.claimed[r] = actor;
+      p.trains -= route.len;
+      p.score += ROUTE_POINTS[route.len];
+      log(s, "claim", `${p.name} claims ${routeLabel(r)} (${route.len}, ${route.color}) +${ROUTE_POINTS[route.len]}.`, actor);
+      endTurn(s);
+      break;
+    }
+    case "tickets": {
+      if (s.phase !== "main" || s.ticketDeck.length === 0) throw new Error("cannot draw tickets");
+      const n = Math.min(s.rules.drawCount, s.ticketDeck.length);
+      s.pendingTickets = s.ticketDeck.splice(0, n).map((t) => ({ ...t }));
+      s.phase = "tickets";
+      log(s, "tickets", `${p.name} draws ${n} destination tickets.`, actor);
+      break;
+    }
+    case "keep": {
+      const pending = s.pendingTickets ?? [];
+      const mask = action.mask;
+      if (mask <= 0 || mask >= (1 << pending.length)) throw new Error("bad ticket mask");
+      const min = s.phase === "draft" ? s.rules.keepMin : s.rules.keepDrawMin;
+      if (popcount(mask) < min) throw new Error("must keep enough tickets");
+      const kept = [];
+      for (let i = 0; i < pending.length; i++) {
+        if (mask & (1 << i)) kept.push(pending[i]);
+        // Returned tickets go under the deck, as in the official rules.
+        else s.ticketDeck.push(pending[i]);
+      }
+      p.tickets.push(...kept.map((t) => ({ ...t })));
+      log(s, "tickets", `${p.name} keeps ${kept.length} destination ticket(s).`, actor);
+
+      if (s.phase === "draft") {
+        s.draftIdx++;
+        if (s.draftIdx >= s.numPlayers) {
+          s.phase = "main";
+          s.pendingTickets = null;
+          s.draftHands = [];
+          log(s, "start", "All tickets chosen — the game begins.", actor);
+          ensureProgress(s);
+        } else {
+          s.pendingTickets = s.draftHands[s.draftIdx];
+        }
+      } else {
+        endTurn(s);
+      }
+      break;
+    }
+    default:
+      throw new Error(`unknown action ${action.type}`);
+  }
+
+  if (s.phase !== "gameover") ensureProgress(s);
+}
+
+function isTerminal(s) {
+  return s.phase === "gameover";
+}
+
+// Reward from `playerIdx`'s perspective, roughly in [-1, 1].
+function rewardFor(s, playerIdx) {
+  if (!s.results) return 0;
+  const me = s.results[playerIdx];
+  const ranked = [...s.results].sort((a, b) => b.total - a.total);
+  const place = ranked.findIndex((r) => r.player === playerIdx);
+  if (s.winner.length > 1 && s.winner.includes(playerIdx)) return 0;
+  return place === 0 ? 1 : -1;
+}
+
+/* ---- src/engine/scenario.js ---- */
+// Scenario / state authoring and imperfect-information utilities.
+//
+// Two representations are supported:
+//
+//   full state   every card, ticket, deck order and hand is concrete. Used for
+//                save files, replays and "set the exact position" editing.
+//
+//   scenario     the board and known information are exact; hidden zones are
+//                given as counts (with optional known subsets). Applying a
+//                scenario samples concrete hidden cards/tickets from the pool
+//                of everything that is not known. This is how you author an
+//                information set: "I know this board, my hand and the counts,
+//                but not who holds which of the remaining cards."
+//
+// `determinize()` resamples every hidden zone from an existing state while
+// keeping the viewer's knowledge and all public information fixed.
+
+
+
+
+
+
+const FULL_CARDS = (() => {
+  const counts = new Array(CARD_TYPES).fill(0);
+  for (let c = 0; c < COLORS.length; c++) counts[c] = 12;
+  counts[LOCO] = 14;
+  return counts;
+})();
+
+const CARD_ALIASES = new Map([
+  ["loco", LOCO], ["locomotive", LOCO], ["locomotives", LOCO], ["wild", LOCO],
+]);
+
+const CITY_ALIASES = new Map([
+  ["montréal", "Montreal"],
+  ["st. louis", "Saint Louis"],
+  ["st louis", "Saint Louis"],
+  ["sault ste. marie", "Sault St. Marie"],
+]);
+
+const PLAYER_HEX = ["#e05561", "#2ea888", "#5b6ef5", "#e2a83c", "#8e6fb8"];
+
+/* ------------------------------------------------------------------ */
+/* Parsing helpers                                                     */
+/* ------------------------------------------------------------------ */
+
+function resolveCardId(name) {
+  if (typeof name === "number") {
+    if (name >= 0 && name < CARD_TYPES) return name;
+    throw new Error(`card id ${name} is out of range`);
+  }
+  const key = String(name).trim().toLowerCase();
+  if (CARD_ALIASES.has(key)) return CARD_ALIASES.get(key);
+  const idx = COLORS.indexOf(key);
+  if (idx < 0) throw new Error(`unknown card "${name}" (use ${COLORS.join(", ")} or loco)`);
+  return idx;
+}
+
+function resolveCityId(value) {
+  if (typeof value === "number") {
+    if (value >= 0 && value < CITIES.length) return value;
+    throw new Error(`city index ${value} is out of range`);
+  }
+  const raw = String(value).trim();
+  if (raw in CITY_INDEX) return CITY_INDEX[raw];
+  const alias = CITY_ALIASES.get(raw.toLowerCase());
+  if (alias) return CITY_INDEX[alias];
+  const hit = CITIES.find((c) => c.name.toLowerCase() === raw.toLowerCase());
+  if (hit) return CITY_INDEX[hit.name];
+  throw new Error(`unknown city "${value}"`);
+}
+
+function cardCountObject(hand) {
+  const out = {};
+  for (let c = 0; c < CARD_TYPES; c++) {
+    if (hand[c]) out[c === LOCO ? "loco" : COLORS[c]] = hand[c];
+  }
+  return out;
+}
+
+function cardName(c) {
+  return c === LOCO ? "loco" : COLORS[c];
+}
+
+function handFromCounts(obj) {
+  const hand = new Array(CARD_TYPES).fill(0);
+  for (const [k, v] of Object.entries(obj ?? {})) {
+    const c = resolveCardId(k);
+    if (!Number.isInteger(v) || v < 0) throw new Error(`hand count for ${k} must be a non-negative integer`);
+    hand[c] += v;
+  }
+  return hand;
+}
+
+function parseHandSpec(spec) {
+  if (spec == null) return { known: new Array(CARD_TYPES).fill(0), unknown: 0 };
+  if (typeof spec === "number") {
+    if (!Number.isInteger(spec) || spec < 0) throw new Error("hand count must be a non-negative integer");
+    return { known: new Array(CARD_TYPES).fill(0), unknown: spec };
+  }
+  if (typeof spec !== "object") throw new Error("hand must be an object of colour counts or {count, known}");
+  if ("count" in spec) {
+    const unknown = spec.count;
+    if (!Number.isInteger(unknown) || unknown < 0) throw new Error("hand count must be a non-negative integer");
+    return { known: handFromCounts(spec.known), unknown };
+  }
+  return { known: handFromCounts(spec), unknown: 0 };
+}
+
+function parseZoneSpec(spec, label) {
+  if (spec == null) return null;
+  if (typeof spec === "number") {
+    if (!Number.isInteger(spec) || spec < 0) throw new Error(`${label} count must be a non-negative integer`);
+    return { cards: [], unknown: spec };
+  }
+  if (Array.isArray(spec)) return { cards: spec.map(resolveCardId), unknown: 0 };
+  if (typeof spec !== "object") throw new Error(`${label} must be an array of cards, a count, or {count, known}`);
+  const cards = (spec.known ?? spec.cards ?? []).map(resolveCardId);
+  const unknown = spec.count != null ? spec.count : 0;
+  if (!Number.isInteger(unknown) || unknown < 0) throw new Error(`${label} count must be a non-negative integer`);
+  return { cards, unknown };
+}
+
+function parseTicket(spec, variant) {
+  let a;
+  let b;
+  let points;
+  if (typeof spec === "string") {
+    const parts = spec.split(/\s*[-–|>]\s*/);
+    if (parts.length !== 2) throw new Error(`ticket string "${spec}" must look like "City|City"`);
+    a = resolveCityId(parts[0]);
+    b = resolveCityId(parts[1]);
+  } else if (spec && typeof spec === "object") {
+    a = resolveCityId(spec.from ?? spec.a ?? spec[0]);
+    b = resolveCityId(spec.to ?? spec.b ?? spec[1]);
+    points = spec.points;
+  } else {
+    throw new Error("ticket must be {from, to, points} or \"City|City\"");
+  }
+  const base = variant.tickets.find(
+    (t) => (t.a === a && t.b === b) || (t.a === b && t.b === a),
+  );
+  if (!base) throw new Error(`ticket ${CITIES[a].name}–${CITIES[b].name} is not in the ${variant.name} set`);
+  if (points != null && points !== base.points) {
+    throw new Error(`ticket ${CITIES[a].name}–${CITIES[b].name} is worth ${base.points}, not ${points}`);
+  }
+  return { a: base.a, b: base.b, points: base.points };
+}
+
+function parseTicketSpec(spec, variant) {
+  if (spec == null) return { known: [], unknown: 0 };
+  if (Array.isArray(spec)) return { known: spec.map((t) => parseTicket(t, variant)), unknown: 0 };
+  if (typeof spec === "number") {
+    if (!Number.isInteger(spec) || spec < 0) throw new Error("ticket count must be a non-negative integer");
+    return { known: [], unknown: spec };
+  }
+  if (typeof spec !== "object") throw new Error("tickets must be an array, a count, or {count, known}");
+  const known = (spec.known ?? []).map((t) => parseTicket(t, variant));
+  const unknown = spec.count != null ? spec.count : 0;
+  if (!Number.isInteger(unknown) || unknown < 0) throw new Error("ticket count must be a non-negative integer");
+  return { known, unknown };
+}
+
+function formatTicket(t) {
+  return { from: CITIES[t.a].name, to: CITIES[t.b].name, points: t.points };
+}
+
+function routeSlot(i) {
+  // Slot is relative to routes of the same colour on this city pair, which is
+  // how resolveRouteRef() filters before indexing.
+  const group = [i, ...PARALLEL[i]]
+    .filter((j) => ROUTES[j].color === ROUTES[i].color)
+    .sort((a, b) => a - b);
+  return group.indexOf(i);
+}
+
+function formatRoute(i) {
+  const r = ROUTES[i];
+  return {
+    from: CITIES[r.a].name,
+    to: CITIES[r.b].name,
+    color: r.color,
+    slot: routeSlot(i),
+  };
+}
+
+function resolveRouteRef(spec) {
+  if (typeof spec === "number") {
+    if (spec < 0 || spec >= ROUTES.length) throw new Error(`route index ${spec} is out of range`);
+    return spec;
+  }
+  if (!spec || typeof spec !== "object") throw new Error("route must be an index or {from, to, color?, slot?}");
+  const a = resolveCityId(spec.from ?? spec.a);
+  const b = resolveCityId(spec.to ?? spec.b);
+  const candidates = [];
+  for (let i = 0; i < ROUTES.length; i++) {
+    const r = ROUTES[i];
+    if ((r.a === a && r.b === b) || (r.a === b && r.b === a)) candidates.push(i);
+  }
+  const filtered = spec.color ? candidates.filter((i) => ROUTES[i].color === spec.color) : candidates;
+  if (filtered.length === 0) {
+    throw new Error(`no ${spec.color ?? ""} route ${CITIES[a].name}–${CITIES[b].name}`.replace(/\s+–/, " –"));
+  }
+  const slot = spec.slot ?? 0;
+  if (slot < 0 || slot >= filtered.length) {
+    throw new Error(`route ${CITIES[a].name}–${CITIES[b].name} has ${filtered.length} track(s), slot ${slot} is invalid`);
+  }
+  return filtered[slot];
+}
+
+function shuffleWith(arr, rng) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function take(pool, n) {
+  if (n > pool.length) throw new Error(`not enough hidden items: need ${n}, pool has ${pool.length}`);
+  return pool.splice(0, n);
+}
+
+/* ------------------------------------------------------------------ */
+/* Full state <-> JSON                                                 */
+/* ------------------------------------------------------------------ */
+
+function stateToJSON(state, { logEntries = 20 } = {}) {
+  const copy = JSON.parse(JSON.stringify(state));
+  delete copy.rules;
+  copy.log = (state.log ?? []).slice(-logEntries);
+  return copy;
+}
+
+function stateFromJSON(input) {
+  const json = typeof input === "string" ? JSON.parse(input) : input;
+  if (!json || !VARIANTS[json.variant]) throw new Error(`unknown variant "${json?.variant}"`);
+  const s = JSON.parse(JSON.stringify(json));
+  s.rules = VARIANTS[s.variant];
+  s.numPlayers = s.players?.length ?? 0;
+  if (!Array.isArray(s.claimed) || s.claimed.length !== ROUTES.length) {
+    throw new Error("claimed must be an array with one entry per route");
+  }
+  s.deck ??= [];
+  s.discard ??= [];
+  s.faceUp ??= [];
+  s.ticketDeck ??= [];
+  s.draftHands ??= [];
+  s.pendingTickets ??= null;
+  s.log ??= [];
+  s.results = null;
+  s.winner = undefined;
+  s.turn ??= 0;
+  s.drawn ??= 0;
+  s.endTriggered = !!s.endTriggered;
+  s.remainingTurns ??= 0;
+  s.seed ??= 1;
+  s.rngState ??= s.seed;
+  const errors = validateState(s);
+  if (errors.length) throw new Error(errors.join("\n"));
+  return s;
+}
+
+function validateState(s) {
+  const errors = [];
+  const n = s.players?.length ?? 0;
+  if (n < 2 || n > 5) errors.push("need 2–5 players");
+  if (!VARIANTS[s.variant]) errors.push(`unknown variant ${s.variant}`);
+  if (!(s.current >= 0 && s.current < n)) errors.push("current player is out of range");
+  if (!["draft", "main", "drawing", "tickets", "gameover"].includes(s.phase)) {
+    errors.push(`unknown phase ${s.phase}`);
+  }
+
+  const cards = new Array(CARD_TYPES).fill(0);
+  for (const p of s.players ?? []) {
+    if (!Number.isInteger(p.trains) || p.trains < 0 || p.trains > START_TRAINS) {
+      errors.push(`${p.name}: trains must be 0–${START_TRAINS}`);
+    }
+    if (!Array.isArray(p.hand) || p.hand.length !== CARD_TYPES) {
+      errors.push(`${p.name}: hand must have ${CARD_TYPES} slots`);
+    } else {
+      for (let c = 0; c < CARD_TYPES; c++) {
+        const v = p.hand[c];
+        if (!Number.isInteger(v) || v < 0) errors.push(`${p.name}: bad hand count`);
+        else cards[c] += v;
+      }
+    }
+    if (!Array.isArray(p.tickets)) errors.push(`${p.name}: tickets must be an array`);
+  }
+
+  for (const [zone, arr] of [["deck", s.deck], ["discard", s.discard], ["faceUp", s.faceUp]]) {
+    if (!Array.isArray(arr)) { errors.push(`${zone} must be an array`); continue; }
+    for (const c of arr) {
+      if (!Number.isInteger(c) || c < 0 || c >= CARD_TYPES) errors.push(`invalid card in ${zone}`);
+      else cards[c]++;
+    }
+  }
+  if ((s.faceUp?.length ?? 0) > 5) errors.push("face-up row cannot hold more than 5 cards");
+
+  for (let c = 0; c < CARD_TYPES; c++) {
+    if (cards[c] > FULL_CARDS[c]) {
+      errors.push(`too many ${c === LOCO ? "locomotives" : COLORS[c]} cards (${cards[c]}/${FULL_CARDS[c]})`);
+    }
+  }
+  const totalCards = cards.reduce((a, b) => a + b, 0);
+  if (totalCards !== 110) errors.push(`train cards must total 110 (found ${totalCards})`);
+
+  if (s.claimed?.length !== ROUTES.length) errors.push("claimed must have one entry per route");
+  for (const owner of s.claimed ?? []) {
+    if (!Number.isInteger(owner) || owner < -1 || owner >= n) errors.push("claim owner is out of range");
+  }
+
+  let ticketTotal = 0;
+  for (const p of s.players ?? []) ticketTotal += p.tickets?.length ?? 0;
+  ticketTotal += s.ticketDeck?.length ?? 0;
+  ticketTotal += s.pendingTickets?.length ?? 0;
+  for (const h of s.draftHands ?? []) ticketTotal += h.length;
+  const expected = VARIANTS[s.variant]?.tickets.length;
+  if (expected && ticketTotal > expected) {
+    errors.push(`too many destination tickets (${ticketTotal}/${expected})`);
+  }
+
+  return errors;
+}
+
+/* ------------------------------------------------------------------ */
+/* Scenario -> concrete state                                          */
+/* ------------------------------------------------------------------ */
+
+function scenarioFromState(state, viewer = 0, { reveal = false } = {}) {
+  const players = state.players.map((p, i) => ({
+    name: p.name,
+    trains: p.trains,
+    score: p.score,
+    hand: reveal || i === viewer
+      ? cardCountObject(p.hand)
+      : { count: p.hand.reduce((a, b) => a + b, 0) },
+    tickets: reveal || i === viewer
+      ? p.tickets.map(formatTicket)
+      : { count: p.tickets.length },
+  }));
+
+  const claimed = [];
+  state.claimed.forEach((owner, i) => {
+    if (owner >= 0) claimed.push({ ...formatRoute(i), owner });
+  });
+
+  let pendingTickets;
+  if (state.pendingTickets) {
+    pendingTickets = reveal || state.current === viewer
+      ? state.pendingTickets.map(formatTicket)
+      : { count: state.pendingTickets.length };
+  }
+
+  return {
+    variant: state.variant,
+    viewer,
+    current: state.current,
+    phase: state.phase,
+    turn: state.turn,
+    drawn: state.drawn,
+    endTriggered: state.endTriggered,
+    remainingTurns: state.remainingTurns,
+    players,
+    claimed,
+    faceUp: state.faceUp.map(cardName),
+    deck: reveal ? state.deck.map(cardName) : { count: state.deck.length },
+    discard: reveal ? state.discard.map(cardName) : { count: state.discard.length },
+    ticketDeck: reveal ? state.ticketDeck.map(formatTicket) : { count: state.ticketDeck.length },
+    pendingTickets,
+  };
+}
+
+function stateFromScenario(input, rng = Math.random) {
+  const sc = typeof input === "string" ? JSON.parse(input) : input;
+  if (!sc || !VARIANTS[sc.variant]) throw new Error(`unknown variant "${sc?.variant}"`);
+  const variant = VARIANTS[sc.variant];
+  const playersSpec = sc.players;
+  if (!Array.isArray(playersSpec) || playersSpec.length < 2 || playersSpec.length > 5) {
+    throw new Error("players must be an array of 2–5 entries");
+  }
+  const n = playersSpec.length;
+  const viewer = Number.isInteger(sc.viewer) ? sc.viewer : 0;
+  if (viewer < 0 || viewer >= n) throw new Error("viewer is out of range");
+  const phase = sc.phase ?? "main";
+  if (phase === "draft") {
+    throw new Error("scenarios cannot start in the opening draft — start in main, drawing or tickets");
+  }
+
+  /* ---- cards ---- */
+  const hands = playersSpec.map((p) => parseHandSpec(p.hand));
+  const faceUp = (sc.faceUp ?? []).map(resolveCardId);
+  if (faceUp.length > 5) throw new Error("faceUp cannot hold more than 5 cards");
+  let discardSpec = parseZoneSpec(sc.discard, "discard");
+  if (!discardSpec) discardSpec = { cards: [], unknown: 0 };
+  const deckSpec = parseZoneSpec(sc.deck, "deck");
+
+  const used = new Array(CARD_TYPES).fill(0);
+  for (const h of hands) for (let c = 0; c < CARD_TYPES; c++) used[c] += h.known[c];
+  for (const c of faceUp) used[c]++;
+  for (const c of discardSpec.cards) used[c]++;
+  if (deckSpec) for (const c of deckSpec.cards) used[c]++;
+
+  for (let c = 0; c < CARD_TYPES; c++) {
+    if (used[c] > FULL_CARDS[c]) {
+      throw new Error(`too many ${c === LOCO ? "locomotives" : COLORS[c]} cards (${used[c]}/${FULL_CARDS[c]})`);
+    }
+  }
+
+  const hiddenHands = hands.reduce((a, h) => a + h.unknown, 0);
+  const unassigned = FULL_CARDS.reduce((a, m, c) => a + (m - used[c]), 0);
+  let deckUnknown;
+  if (deckSpec) {
+    deckUnknown = deckSpec.unknown;
+  } else {
+    deckUnknown = unassigned - hiddenHands - discardSpec.unknown;
+    if (deckUnknown < 0) throw new Error(`hidden card counts exceed the ${unassigned} undeclared cards`);
+  }
+  const declaredUnknown = hiddenHands + discardSpec.unknown + deckUnknown;
+  if (declaredUnknown !== unassigned) {
+    throw new Error(
+      `cards don't add up: ${unassigned} card(s) are not named, but ${declaredUnknown} are declared as unknown`,
+    );
+  }
+
+  const cardPool = [];
+  for (let c = 0; c < CARD_TYPES; c++) {
+    for (let k = 0; k < FULL_CARDS[c] - used[c]; k++) cardPool.push(c);
+  }
+  shuffleWith(cardPool, rng);
+
+  const deckCards = deckSpec ? deckSpec.cards.slice() : [];
+  const deckHidden = take(cardPool, deckUnknown);
+  deckCards.push(...deckHidden);
+  if (deckHidden.length) shuffleWith(deckCards, rng);
+
+  const discardCards = discardSpec.cards.slice();
+  discardCards.push(...take(cardPool, discardSpec.unknown));
+
+  const dealHand = (i) => {
+    const hand = hands[i].known.slice();
+    for (let k = 0; k < hands[i].unknown; k++) hand[take(cardPool, 1)[0]]++;
+    return hand;
+  };
+
+  /* ---- tickets ---- */
+  for (const p of playersSpec) {
+    if (!p || typeof p !== "object") throw new Error("each player must be an object");
+  }
+  const playerTicketSpecs = playersSpec.map((p) => parseTicketSpec(p.tickets, variant));
+  const deckTicketSpec = parseTicketSpec(sc.ticketDeck, variant);
+  const pendingSpec = sc.pendingTickets != null ? parseTicketSpec(sc.pendingTickets, variant) : null;
+
+  const knownTickets = [
+    ...playerTicketSpecs.flatMap((s) => s.known),
+    ...deckTicketSpec.known,
+    ...(pendingSpec?.known ?? []),
+  ];
+  const ticketPool = variant.tickets.map((t) => ({ ...t }));
+  for (const known of knownTickets) {
+    const idx = ticketPool.findIndex((t) => (t.a === known.a && t.b === known.b) || (t.a === known.b && t.b === known.a));
+    if (idx < 0) throw new Error(`ticket ${CITIES[known.a].name}–${CITIES[known.b].name} is no longer available`);
+    ticketPool.splice(idx, 1);
+  }
+  shuffleWith(ticketPool, rng);
+
+  const playerTicketUnknowns = playerTicketSpecs.map((s) => s.unknown);
+  const pendingUnknown = pendingSpec?.unknown ?? 0;
+  const otherUnknown = pendingUnknown + playerTicketUnknowns.reduce((a, b) => a + b, 0);
+  let deckTicketUnknown = deckTicketSpec.unknown;
+  if (sc.ticketDeck == null) {
+    // Everything not assigned to a hand or the pending draw sits in the deck.
+    deckTicketUnknown = ticketPool.length - otherUnknown;
+    if (deckTicketUnknown < 0) throw new Error("hidden ticket counts exceed the deck");
+  }
+  if (deckTicketUnknown + otherUnknown !== ticketPool.length) {
+    throw new Error(
+      `destination tickets don't add up: ${ticketPool.length} unnamed, ${deckTicketUnknown + otherUnknown} declared unknown`,
+    );
+  }
+
+  const players = playersSpec.map((p, i) => {
+    const tickets = playerTicketSpecs[i].known.map((t) => ({ ...t }));
+    for (let k = 0; k < playerTicketUnknowns[i]; k++) {
+      const t = ticketPool.pop();
+      if (!t) throw new Error("not enough destination tickets left to fill hidden hands");
+      tickets.push(t);
+    }
+    return {
+      index: i,
+      name: p.name ?? (i === viewer ? "You" : `Player ${i + 1}`),
+      isAI: p.isAI ?? i !== viewer,
+      color: PLAYER_HEX[i],
+      trains: p.trains ?? START_TRAINS,
+      score: p.score ?? 0,
+      hand: dealHand(i),
+      tickets,
+    };
+  });
+
+  const ticketDeck = deckTicketSpec.known.map((t) => ({ ...t }));
+  for (let k = 0; k < deckTicketUnknown; k++) {
+    const t = ticketPool.pop();
+    if (!t) throw new Error("not enough destination tickets left for the deck");
+    ticketDeck.push(t);
+  }
+  if (deckTicketUnknown) shuffleWith(ticketDeck, rng);
+
+  let pendingTickets = null;
+  if (pendingSpec) {
+    pendingTickets = pendingSpec.known.map((t) => ({ ...t }));
+    for (let k = 0; k < pendingUnknown; k++) {
+      const t = ticketPool.pop();
+      if (!t) throw new Error("not enough destination tickets left for the pending draw");
+      pendingTickets.push(t);
+    }
+  } else if (phase === "tickets") {
+    throw new Error("phase tickets needs pendingTickets");
+  }
+  if (phase === "tickets" && (!pendingTickets || pendingTickets.length === 0)) {
+    throw new Error("phase tickets needs at least one pending ticket");
+  }
+  if (pendingSpec && phase !== "tickets") {
+    throw new Error("pendingTickets is only valid in phase tickets");
+  }
+
+  /* ---- board ---- */
+  const claimed = new Array(ROUTES.length).fill(-1);
+  for (const entry of sc.claimed ?? []) {
+    const idx = resolveRouteRef(entry);
+    const owner = entry.owner ?? entry.player;
+    if (!Number.isInteger(owner) || owner < 0 || owner >= n) throw new Error("route owner is out of range");
+    if (claimed[idx] !== -1) throw new Error(`route ${idx} is claimed twice`);
+    claimed[idx] = owner;
+  }
+
+  const current = Number.isInteger(sc.current) ? sc.current : 0;
+  const seed = (Number.isInteger(sc.seed) ? sc.seed : Math.floor(rng() * 0xffffffff)) >>> 0;
+  const s = {
+    version: 1,
+    seed,
+    rngState: seed,
+    numPlayers: n,
+    variant: sc.variant,
+    rules: variant,
+    players,
+    current,
+    phase,
+    draftIdx: 0,
+    deck: deckCards,
+    discard: discardCards,
+    faceUp,
+    ticketDeck,
+    claimed,
+    draftHands: [],
+    pendingTickets,
+    drawn: Number.isInteger(sc.drawn) ? sc.drawn : 0,
+    turn: Number.isInteger(sc.turn) ? sc.turn : 0,
+    endTriggered: !!sc.endTriggered,
+    remainingTurns: Number.isInteger(sc.remainingTurns) ? sc.remainingTurns : 0,
+    log: [{ kind: "start", msg: "Position set from scenario.", player: current, turn: 0 }],
+    results: null,
+  };
+
+  const errors = validateState(s);
+  if (errors.length) throw new Error(errors.join("\n"));
+  return s;
+}
+
+/* ------------------------------------------------------------------ */
+/* Information sets and determinization                                */
+/* ------------------------------------------------------------------ */
+
+function informationState(state, viewer = 0) {
+  const me = state.players[viewer];
+  const publicPlayers = state.players.map((p, i) => ({
+    player: i,
+    name: p.name,
+    trains: p.trains,
+    score: p.score,
+    handCount: p.hand.reduce((a, b) => a + b, 0),
+    ticketCount: p.tickets.length,
+    isViewer: i === viewer,
+  }));
+  const opponentHandTotal = state.players.reduce(
+    (a, p, i) => a + (i === viewer ? 0 : p.hand.reduce((x, y) => x + y, 0)), 0,
+  );
+  const hiddenCards = state.deck.length + state.discard.length + opponentHandTotal;
+  const hiddenTickets = state.ticketDeck.length
+    + state.players.reduce((a, p, i) => a + (i === viewer ? 0 : p.tickets.length), 0)
+    + (state.pendingTickets && state.current !== viewer ? state.pendingTickets.length : 0);
+
+  return {
+    variant: state.variant,
+    viewer,
+    current: state.current,
+    phase: state.phase,
+    turn: state.turn,
+    endTriggered: state.endTriggered,
+    remainingTurns: state.remainingTurns,
+    public: {
+      players: publicPlayers,
+      claimed: state.claimed.slice(),
+      faceUp: state.faceUp.slice(),
+      deckCount: state.deck.length,
+      discardCount: state.discard.length,
+      ticketDeckCount: state.ticketDeck.length,
+    },
+    private: {
+      hand: me.hand.slice(),
+      tickets: me.tickets.map((t) => ({ ...t })),
+      pendingTickets: state.current === viewer ? state.pendingTickets : null,
+    },
+    unknown: {
+      cardTotal: hiddenCards,
+      opponentHandTotal,
+      ticketTotal: hiddenTickets,
+    },
+  };
+}
+
+/** Resample hidden cards and tickets, keeping the viewer's knowledge fixed. */
+function determinize(state, viewer = 0, rng = Math.random) {
+  const s = cloneState(state);
+  const n = s.numPlayers;
+
+  const cardPool = [...s.deck, ...s.discard];
+  const handSizes = s.players.map((p) => p.hand.reduce((a, b) => a + b, 0));
+  for (let i = 0; i < n; i++) {
+    if (i === viewer) continue;
+    for (let c = 0; c < CARD_TYPES; c++) {
+      for (let k = 0; k < s.players[i].hand[c]; k++) cardPool.push(c);
+      s.players[i].hand[c] = 0;
+    }
+  }
+  shuffleWith(cardPool, rng);
+
+  const deckSize = s.deck.length;
+  const discardSize = s.discard.length;
+  s.deck = cardPool.splice(0, deckSize);
+  s.discard = cardPool.splice(0, discardSize);
+  for (let i = 0; i < n; i++) {
+    if (i === viewer) continue;
+    for (let k = 0; k < handSizes[i]; k++) s.players[i].hand[cardPool.pop()]++;
+  }
+
+  const ticketPool = s.ticketDeck.map((t) => ({ ...t }));
+  const ticketSizes = s.players.map((p) => p.tickets.length);
+  for (let i = 0; i < n; i++) {
+    if (i === viewer) continue;
+    ticketPool.push(...s.players[i].tickets);
+    s.players[i].tickets = [];
+  }
+  let pendingSize = 0;
+  if (s.phase === "tickets" && s.current !== viewer && s.pendingTickets) {
+    pendingSize = s.pendingTickets.length;
+    ticketPool.push(...s.pendingTickets);
+    s.pendingTickets = null;
+  }
+  shuffleWith(ticketPool, rng);
+
+  const ticketDeckSize = s.ticketDeck.length;
+  s.ticketDeck = ticketPool.splice(0, ticketDeckSize);
+  for (let i = 0; i < n; i++) {
+    if (i === viewer) continue;
+    for (let k = 0; k < ticketSizes[i]; k++) s.players[i].tickets.push(ticketPool.pop());
+  }
+  if (pendingSize) s.pendingTickets = ticketPool.splice(0, pendingSize);
+  return s;
+}
+
+/* ---- src/engine/encode.js ---- */
+// Fixed-size observation + action-mask encoding for reinforcement learning.
+//
+// `encodeObservation(state, playerIdx)` only reads information that player is
+// allowed to know (own hand + tickets, public board, public counts). Opponent
+// hands and deck order are *not* leaked, so the same encoder is valid for
+// self-play with imperfect information.
+
+
+
+
+
+
+const N_CITIES = CITIES.length;
+const N_ROUTES = ROUTES.length;
+const MAX_CARDS = 110;
+
+const OBS_SIZE =
+  5 +                                  // current player one-hot
+  MAX_PLAYERS * 4 +                    // public per-player stats
+  5 +                                  // phase one-hot
+  4 +                                  // variant one-hot
+  7 +                                  // scalar globals
+  CARD_TYPES +                         // own hand counts
+  TICKET_SLOTS * (2 + N_CITIES) +      // own destination tickets
+  N_ROUTES * (6 + 9 + 1) +             // board: owner, colour, length
+  5 * CARD_TYPES +                     // face-up row
+  MAX_PENDING_TICKETS * (2 + N_CITIES); // tickets being chosen
+
+class Buf {
+  constructor(size) { this.a = new Float32Array(size); this.i = 0; }
+  val(x) { this.a[this.i++] = x; }
+  one(k, n = 1) { if (k >= 0) this.a[this.i + k] = 1; this.i += n; }
+  zeros(n) { this.i += n; }
+}
+
+function ticketBlock(b, tickets) {
+  for (let i = 0; i < TICKET_SLOTS; i++) {
+    const t = tickets[i];
+    if (!t) { b.zeros(2 + N_CITIES); continue; }
+    b.val(1);
+    b.val(t.points / 25);
+    b.one(t.a, N_CITIES);
+    // Second city folded into the same multi-hot vector.
+    b.a[b.i - N_CITIES + t.b] = 1;
+  }
+}
+
+/**
+ * @param {object} s engine state
+ * @param {number} playerIdx perspective
+ * @param {Float32Array} [out] optional reusable buffer of length OBS_SIZE
+ */
+function encodeObservation(s, playerIdx, out) {
+  const b = new Buf(OBS_SIZE);
+  if (out && out.length === OBS_SIZE) { b.a = out; out.fill(0); }
+
+  const me = s.players[playerIdx];
+
+  // --- whose turn / phase ---
+  b.one(s.current === playerIdx ? 0 : -1, 1);
+  b.one(s.current, 5);
+
+  // --- public player stats ---
+  for (let p = 0; p < MAX_PLAYERS; p++) {
+    const pl = s.players[p];
+    if (!pl) { b.zeros(4); continue; }
+    b.val(pl.trains / START_TRAINS);
+    b.val(pl.score / 120);
+    b.val(pl.hand.reduce((x, y) => x + y, 0) / 40);
+    b.val(pl.tickets.length / TICKET_SLOTS);
+  }
+
+  // --- phase one-hot ---
+  const phases = ["draft", "main", "drawing", "tickets", "gameover"];
+  b.one(phases.indexOf(s.phase), phases.length);
+
+  // --- variant (USA / 1910 / Big Cities / Mega) ---
+  b.one(VARIANT_ORDER.indexOf(s.variant ?? "usa"), 4);
+
+  // --- scalar globals ---
+  b.val(s.drawn / 2);
+  b.val(s.deck.length / MAX_CARDS);
+  b.val(s.discard.length / MAX_CARDS);
+  b.val(s.faceUp.filter((c) => c === LOCO).length / 5);
+  b.val(s.endTriggered ? 1 : 0);
+  b.val(Math.min(s.turn, 300) / 300);
+  b.val(s.ticketDeck.length / 30);
+
+  // --- own hand ---
+  for (let c = 0; c < CARD_TYPES; c++) b.val(me.hand[c] / 12);
+
+  // --- own tickets ---
+  ticketBlock(b, me.tickets);
+
+  // --- board ---
+  for (let i = 0; i < N_ROUTES; i++) {
+    const owner = s.claimed[i];
+    b.one(owner === -1 ? 0 : owner + 1, 6);
+    const colIdx = ROUTES[i].color === "gray" ? 8 : COLORS.indexOf(ROUTES[i].color);
+    b.one(colIdx, 9);
+    b.val(ROUTES[i].len / 6);
+  }
+
+  // --- face-up row ---
+  for (let i = 0; i < 5; i++) {
+    const c = s.faceUp[i];
+    b.one(c === undefined ? -1 : c, CARD_TYPES);
+  }
+
+  // --- pending destination tickets ---
+  const pending = s.pendingTickets ?? [];
+  for (let i = 0; i < MAX_PENDING_TICKETS; i++) {
+    const t = pending[i];
+    if (!t) { b.zeros(2 + N_CITIES); continue; }
+    b.val(1);
+    b.val(t.points / 25);
+    b.one(t.a, N_CITIES);
+    b.a[b.i - N_CITIES + t.b] = 1;
+  }
+
+  return b.a;
+}
+
+/** Boolean mask over the fixed action space. */
+function encodeActionMask(s) {
+  return actionMask(s);
+}
+
+/* ---- src/ai/heuristic.js ---- */
+// Heuristic opponent + fast rollout policy.
+//
+// Not a neural net: this is the baseline the UI plays against and the policy
+// used to bootstrap self-play data before a network is trained.
+
+
+
+
+
+/* ------------------------------------------------------------------ */
+/* Static graph analysis                                               */
+/* ------------------------------------------------------------------ */
+
+const PATH_CACHE = new Map();
+
+const GRAPH = Array.from({ length: CITIES.length }, () => []);
+ROUTES.forEach((r, i) => {
+  GRAPH[r.a].push([r.b, r.len]);
+  GRAPH[r.b].push([r.a, r.len]);
+});
+
+/** Dijkstra with several zero-cost sources (a player's connected component). */
+function multiSource(sources) {
+  const dist = new Array(CITIES.length).fill(Infinity);
+  const done = new Uint8Array(CITIES.length);
+  for (const s of sources) dist[s] = 0;
+  for (let iter = 0; iter < CITIES.length; iter++) {
+    let u = -1;
+    let best = Infinity;
+    for (let i = 0; i < CITIES.length; i++) {
+      if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    }
+    if (u === -1) break;
+    done[u] = 1;
+    for (const [v, len] of GRAPH[u]) {
+      const nd = dist[u] + len;
+      if (nd < dist[v]) dist[v] = nd;
+    }
+  }
+  return dist;
+}
+
+/** Cheapest route set (by train cars) between two cities. */
+function shortestPath(a, b) {
+  if (a === b) return { len: 0, routes: new Set() };
+  const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+  const hit = PATH_CACHE.get(key);
+  if (hit) return hit;
+
+  const dist = new Array(CITIES.length).fill(Infinity);
+  const prev = new Array(CITIES.length).fill(null); // {city, route}
+  dist[a] = 0;
+  const done = new Uint8Array(CITIES.length);
+  for (let iter = 0; iter < CITIES.length; iter++) {
+    let u = -1;
+    let best = Infinity;
+    for (let i = 0; i < CITIES.length; i++) {
+      if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+    }
+    if (u === -1) break;
+    done[u] = 1;
+    for (let r = 0; r < ROUTES.length; r++) {
+      const rr = ROUTES[r];
+      let v = -1;
+      if (rr.a === u) v = rr.b;
+      else if (rr.b === u) v = rr.a;
+      if (v === -1) continue;
+      const nd = dist[u] + rr.len;
+      if (nd < dist[v]) { dist[v] = nd; prev[v] = { city: u, route: r }; }
+    }
+  }
+
+  const routes = new Set();
+  let cur = b;
+  while (cur !== a && prev[cur]) { routes.add(prev[cur].route); cur = prev[cur].city; }
+  const result = { len: dist[b], routes };
+  PATH_CACHE.set(key, result);
+  return result;
+}
+
+function components(s, playerIdx) {
+  const parent = Array.from({ length: CITIES.length }, (_, i) => i);
+  const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+  const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
+  const adj = playerAdjacency(s, playerIdx);
+  for (let c = 0; c < CITIES.length; c++) for (const n of adj[c]) union(c, n);
+  return { find };
+}
+
+function analyze(s, playerIdx) {
+  const { find } = components(s, playerIdx);
+  const p = s.players[playerIdx];
+  const complete = [];
+  const open = [];
+  for (const t of p.tickets) {
+    (find(t.a) === find(t.b) ? complete : open).push(t);
+  }
+  // Colour demand implied by the cheapest path for every open ticket, plus the
+  // "frontier": unclaimed routes that lie on a cheapest way to join the two
+  // components that currently hold the ticket's endpoints.
+  const need = new Array(COLORS.length).fill(0);
+  const ticketPaths = [];
+  for (const t of open) {
+    const path = shortestPath(t.a, t.b);
+    for (const r of path.routes) {
+      const route = ROUTES[r];
+      const w = route.len / Math.max(1, path.routes.size);
+      if (route.color === GRAY) {
+        for (let c = 0; c < COLORS.length; c++) need[c] += w / COLORS.length;
+      } else {
+        need[COLOR_INDEX[route.color]] += w;
+      }
+    }
+
+    const ca = find(t.a);
+    const cb = find(t.b);
+    const sourcesA = [];
+    const sourcesB = [];
+    for (let c = 0; c < CITIES.length; c++) {
+      if (find(c) === ca) sourcesA.push(c);
+      if (find(c) === cb) sourcesB.push(c);
+    }
+    const dA = multiSource(sourcesA);
+    const dB = multiSource(sourcesB);
+    // Only routes that touch one of our two components can extend the line.
+    const usable = (rr) => dA[rr.a] === 0 || dA[rr.b] === 0 || dB[rr.a] === 0 || dB[rr.b] === 0;
+    let best = Infinity;
+    for (let r = 0; r < ROUTES.length; r++) {
+      if (s.claimed[r] !== -1) continue;
+      const rr = ROUTES[r];
+      if (!usable(rr)) continue;
+      const cand = Math.min(dA[rr.a] + rr.len + dB[rr.b], dA[rr.b] + rr.len + dB[rr.a]);
+      if (cand < best) best = cand;
+    }
+    const frontier = new Set();
+    if (best < Infinity) {
+      for (let r = 0; r < ROUTES.length; r++) {
+        if (s.claimed[r] !== -1) continue;
+        const rr = ROUTES[r];
+        if (!usable(rr)) continue;
+        const cand = Math.min(dA[rr.a] + rr.len + dB[rr.b], dA[rr.b] + rr.len + dB[rr.a]);
+        if (cand <= best + 1e-6) frontier.add(r);
+      }
+    }
+    ticketPaths.push({ ticket: t, ...path, frontier, cost: best });
+  }
+  // Finish one ticket at a time: the closest ticket pulls hardest.
+  ticketPaths.sort((a, b) => a.cost - b.cost);
+  ticketPaths.forEach((tp, idx) => {
+    tp.rankFactor = idx === 0 ? 1 : idx === 1 ? 0.55 : 0.3;
+  });
+  const maxNeed = Math.max(1, ...need);
+  for (let c = 0; c < need.length; c++) need[c] /= maxNeed;
+  return { find, complete, open, ticketPaths, need, p };
+}
+
+/* ------------------------------------------------------------------ */
+/* Scoring individual actions                                          */
+/* ------------------------------------------------------------------ */
+
+function scoreClaim(s, playerIdx, routeIdx, a) {
+  const route = ROUTES[routeIdx];
+  const pay = paymentFor(s, playerIdx, routeIdx);
+  if (!pay) return -Infinity;
+
+  // Claiming off-plan routes is mostly a late-game / spare-card luxury.
+  let v = a.ticketPaths.length === 0
+    ? 6 + ROUTE_POINTS[route.len] * 0.5 + route.len * 0.2
+    : 0.2 + route.len * 0.1;
+  v -= pay.locos * 1.15; // locomotives are scarce wilds
+
+  const ca = a.find(route.a);
+  const cb = a.find(route.b);
+
+  for (const { ticket, routes, frontier, cost, rankFactor } of a.ticketPaths) {
+    if (frontier && frontier.has(routeIdx)) {
+      // Prefer finishing the cheapest ticket first: near-complete tickets get
+      // the strongest pull, distant ones stay on the radar.
+      const focus = Math.max(0.8, Math.min(2.5, 16 / Math.max(5, cost)));
+      v += (12 + ticket.points * 1.2) * focus * (rankFactor ?? 1);
+    } else if (routes.has(routeIdx)) {
+      v += 1.6 + ticket.points * 0.10;
+    }
+    if (ca !== cb && !isConnected(s, playerIdx, ticket.a, ticket.b)) {
+      const fa = a.find(ticket.a);
+      const fb = a.find(ticket.b);
+      const bridged = (fa === ca && fb === cb) || (fa === cb && fb === ca);
+      if (bridged) v += 20 + ticket.points * 2;
+    }
+  }
+
+  // Slight preference for extending our own network over isolated segments.
+  const adj = playerAdjacency(s, playerIdx);
+  if (adj[route.a].length || adj[route.b].length) v += 0.9;
+  return v;
+}
+
+function scoreDraw(s, playerIdx, card, a) {
+  const p = s.players[playerIdx];
+  const total = p.hand.reduce((x, y) => x + y, 0);
+  if (card === LOCO) return 4.2;
+  const base = 1.6 + 3.4 * a.need[card];
+  const scarcity = p.hand[card] >= 6 ? -0.6 : 0;
+  const handPressure = total < 5 ? 0.8 : 0;
+  return base + scarcity + handPressure;
+}
+
+function scoreTickets(s, playerIdx, a) {
+  const p = s.players[playerIdx];
+  const openCount = a.open.length;
+  if (s.ticketDeck.length === 0) return -Infinity;
+  const trains = p.trains;
+  if (trains < 6) return -1;
+  if (openCount === 0) return 14;
+  if (s.turn < 10) return 3.2;
+  if (openCount <= 1 && s.turn < 30) return 4.5;
+  if (openCount >= 4) return -3;
+  return 0.4;
+}
+
+/* ------------------------------------------------------------------ */
+/* Destination-ticket draft                                            */
+/* ------------------------------------------------------------------ */
+
+function scoreTicketForKeep(s, playerIdx, t, idx) {
+  const p = s.players[playerIdx];
+  const adj = playerAdjacency(s, playerIdx);
+  if (isConnected(s, playerIdx, t.a, t.b, adj)) return 100 + t.points;
+  const path = shortestPath(t.a, t.b);
+  const cost = path.len;
+  // Only keep a ticket we can plausibly finish with the trains we have left.
+  const slack = p.trains - cost;
+  if (slack < 2) return -20 + t.points * 0.2;
+  return t.points + slack * 0.15;
+}
+
+function bitCount(n) {
+  let c = 0;
+  while (n) { c += n & 1; n >>= 1; }
+  return c;
+}
+
+// Choose the best subset of the revealed tickets. Enumerating at most 2^5
+// subsets lets the same code serve 3-ticket draws, Big Cities (4) and Mega (5).
+function chooseTicketMask(s, playerIdx, rng) {
+  const pending = s.pendingTickets ?? [];
+  const min = s.phase === "draft" ? s.rules.keepMin : s.rules.keepDrawMin;
+  const adj = playerAdjacency(s, playerIdx);
+  const infos = pending.map((t, i) => {
+    const path = shortestPath(t.a, t.b);
+    return {
+      i, t, path,
+      cost: path.len,
+      done: isConnected(s, playerIdx, t.a, t.b, adj),
+    };
+  });
+
+  let bestMask = 0;
+  let bestScore = -Infinity;
+  for (let mask = 1; mask < (1 << infos.length); mask++) {
+    if (bitCount(mask) < min) continue;
+    const chosen = infos.filter((x) => mask & (1 << x.i));
+    const routeCounts = new Map();
+    let score = 0;
+    for (const c of chosen) {
+      score += c.done ? c.t.points + 5 : c.t.points;
+      for (const r of c.path.routes) routeCounts.set(r, (routeCounts.get(r) ?? 0) + 1);
+    }
+    // Shared track is cheap track: reward overlapping ticket corridors.
+    let unionCost = 0;
+    let sharedCars = 0;
+    for (const [r, count] of routeCounts) {
+      unionCost += ROUTES[r].len;
+      if (count > 1) sharedCars += ROUTES[r].len * (count - 1);
+    }
+    score += sharedCars * 1.15;
+
+    if (s.phase === "draft") {
+      score -= Math.max(0, unionCost - 36) * 2.2;
+      score += (chosen.length - min) * 0.4;
+    } else {
+      const trains = s.players[playerIdx].trains;
+      score -= unionCost * 0.18;
+      for (const c of chosen) {
+        if (!c.done) score -= Math.max(0, c.cost - trains) * 4;
+      }
+    }
+
+    if (score > bestScore) { bestScore = score; bestMask = mask; }
+  }
+  return bestMask || ((1 << Math.min(min, infos.length)) - 1);
+}
+
+/* ------------------------------------------------------------------ */
+/* Public API                                                          */
+/* ------------------------------------------------------------------ */
+
+function heuristicAction(state, rng = Math.random, opts = {}) {
+  const s = state;
+  if (s.phase === "draft" || s.phase === "tickets") {
+    return actionToIndex({ type: "keep", mask: chooseTicketMask(s, s.phase === "draft" ? s.draftIdx : s.current, rng) });
+  }
+  const actions = legalActions(s);
+  if (actions.length === 0) return null;
+
+  if (rng() < (opts.epsilon ?? 0)) {
+    return actionToIndex(actions[Math.floor(rng() * actions.length)]);
+  }
+
+  const playerIdx = s.current;
+  const a = analyze(s, playerIdx);
+  let best = actions[0];
+  let bestScore = -Infinity;
+
+  for (const action of actions) {
+    let v;
+    if (action.type === "route") v = scoreClaim(s, playerIdx, action.route, a);
+    else if (action.type === "deck") v = 1.9 + 2.6 * (a.need.reduce((x, y) => x + y, 0) / COLORS.length);
+    else if (action.type === "faceUp") v = scoreDraw(s, playerIdx, s.faceUp[action.slot], a);
+    else if (action.type === "tickets") v = scoreTickets(s, playerIdx, a);
+    else v = 0;
+
+    // Small noise keeps games varied without making the bot erratic.
+    v += (rng() - 0.5) * (opts.noise ?? 0.6);
+    if (v > bestScore) { bestScore = v; best = action; }
+  }
+  return actionToIndex(best);
+}
+
+/** Cheap policy used inside MCTS rollouts. */
+function rolloutAction(s, rng) {
+  if (s.phase === "draft" || s.phase === "tickets") {
+    const pending = s.pendingTickets ?? [];
+    if (s.phase === "draft") {
+      // Keep the most valuable tickets required by the variant (2-3).
+      const min = s.rules.keepMin;
+      const order = pending.map((t, i) => [t.points, i]).sort((x, y) => y[0] - x[0]);
+      let mask = 0;
+      for (let k = 0; k < Math.min(min, order.length); k++) mask |= 1 << order[k][1];
+      return actionToIndex({ type: "keep", mask });
+    }
+    return actionToIndex({ type: "keep", mask: 1 << Math.floor(rng() * Math.max(1, pending.length)) });
+  }
+  const actions = legalActions(s);
+  if (actions.length === 0) return null;
+  const claims = actions.filter((x) => x.type === "route");
+  if (claims.length && rng() < 0.75) {
+    // Prefer longer routes.
+    claims.sort((x, y) => ROUTES[y.route].len - ROUTES[x.route].len);
+    const pick = claims[Math.min(claims.length - 1, Math.floor(rng() * Math.min(3, claims.length)))];
+    return actionToIndex(pick);
+  }
+  const draws = actions.filter((x) => x.type === "faceUp" || x.type === "deck");
+  if (draws.length) {
+    const faceLoco = draws.find((x) => x.type === "faceUp" && s.faceUp[x.slot] === LOCO);
+    if (faceLoco && rng() < 0.8) return actionToIndex(faceLoco);
+    return actionToIndex(draws[Math.floor(rng() * draws.length)]);
+  }
+  const tickets = actions.find((x) => x.type === "tickets");
+  if (tickets) return actionToIndex(tickets);
+  return actionToIndex(actions[Math.floor(rng() * actions.length)]);
+}
+
+/** Rough material evaluation, from `playerIdx`'s point of view. */
+function evaluateState(s, playerIdx) {
+  if (s.results) {
+    return s.results[playerIdx].total - Math.max(...s.results.map((r) => r.total));
+  }
+  const me = s.players[playerIdx];
+  const adj = playerAdjacency(s, playerIdx);
+  let ticketValue = 0;
+  for (const t of me.tickets) ticketValue += isConnected(s, playerIdx, t.a, t.b, adj) ? t.points : -t.points * 0.35;
+  let oppBest = 0;
+  for (const p of s.players) {
+    if (p.index === playerIdx) continue;
+    oppBest = Math.max(oppBest, p.score);
+  }
+  return me.score + ticketValue * 0.9 + me.trains * 0.25 - oppBest * 0.7;
+}
+
+/* ---- src/ai/mcts.js ---- */
+// A compact PUCT-style MCTS used as the "Hard" opponent and as the template
+// for plugging in a trained policy/value network. See README > Training an AI.
+
+
+
+
+function makeNode(state, parent, action) {
+  return {
+    state,
+    parent,
+    action,
+    children: null,
+    untried: null,
+    prior: null,
+    n: 0,
+    w: 0,
+  };
+}
+
+function valueOf(state, rootPlayer, evaluator) {
+  if (state.phase === "gameover") return rewardFor(state, rootPlayer);
+  if (evaluator) return Math.max(-1, Math.min(1, evaluator(state, rootPlayer)));
+  return Math.tanh(evaluateState(state, rootPlayer) / 60);
+}
+
+function rollout(state, rootPlayer, rng, maxDepth, evaluator) {
+  let s = state;
+  let depth = 0;
+  while (s.phase !== "gameover" && depth < maxDepth) {
+    const a = rolloutAction(s, rng);
+    if (a === null) break;
+    s = applyAction(s, indexToAction(a));
+    depth++;
+  }
+  return valueOf(s, rootPlayer, evaluator);
+}
+
+function pickUntried(node, rng) {
+  if (!node.prior) return node.untried.splice(Math.floor(rng() * node.untried.length), 1)[0];
+  const weights = node.untried.map((a) => Math.max(node.prior[actionToIndex(a)] ?? 0, 1e-4));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < weights.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return node.untried.splice(i, 1)[0];
+  }
+  return node.untried.pop();
+}
+
+function selectChild(node, c, rootPlayer) {
+  const logN = Math.log(node.n + 1);
+  let best = node.children[0];
+  let bestScore = -Infinity;
+  const maximize = node.state.current === rootPlayer;
+  for (const child of node.children) {
+    const mean = child.w / (child.n + 1);
+    const explore = c * (child.prior ?? 1) * Math.sqrt(logN / (child.n + 1));
+    const score = (maximize ? mean : -mean) + explore;
+    if (score > bestScore) { bestScore = score; best = child; }
+  }
+  return best;
+}
+
+/**
+ * @param {object} state
+ * @param {object} [opts]
+ * @param {number} [opts.iterations=100]
+ * @param {number} [opts.c=1.35]
+ * @param {number} [opts.maxRollout=40]
+ * @param {() => number} [opts.rng]
+ * @param {(state: object, player: number) => number} [opts.evaluator] leaf value in [-1,1]
+ * @param {(state: object, player: number) => Float32Array} [opts.priors] masked policy over ACTION_COUNT
+ * @returns {number} action index
+ */
+function mctsAction(state, opts = {}) {
+  const rootPlayer = state.current;
+  const iterations = opts.iterations ?? 100;
+  const c = opts.c ?? 1.35;
+  const maxRollout = opts.maxRollout ?? 40;
+  const rng = opts.rng ?? Math.random;
+  const evaluator = opts.evaluator;
+  const priors = opts.priors;
+
+  // Search states do not need the UI log; stripping it keeps cloning cheap.
+  const rootState = state.log && state.log.length ? { ...state, log: [] } : state;
+  const root = makeNode(rootState, null, null);
+  root.untried = legalActions(state);
+  root.children = [];
+  root.prior = priors ? priors(rootState, rootPlayer) : null;
+
+  for (let it = 0; it < iterations; it++) {
+    let node = root;
+
+    while (true) {
+      if (node.untried === null) {
+        node.untried = legalActions(node.state);
+        node.prior = priors ? priors(node.state, node.state.current) : null;
+      }
+      if (node.children === null) node.children = [];
+      if (node.state.phase === "gameover") break;
+      if (node.untried.length > 0) break;
+      if (node.children.length === 0) break;
+      node = selectChild(node, c, rootPlayer);
+    }
+
+    if (node.state.phase !== "gameover" && node.untried && node.untried.length > 0) {
+      const action = pickUntried(node, rng);
+      const child = makeNode(applyAction(node.state, action), node, action);
+      child.prior = node.prior ? (node.prior[actionToIndex(action)] ?? 1e-4) : 1;
+      node.children.push(child);
+      node = child;
+    }
+
+    const reward = rollout(node.state, rootPlayer, rng, maxRollout, evaluator);
+    for (let n = node; n; n = n.parent) {
+      n.n++;
+      n.w += reward;
+    }
+  }
+
+  let best = root.children[0];
+  for (const child of root.children) {
+    if (child.n > best.n || (child.n === best.n && child.w > best.w)) best = child;
+  }
+  return best ? actionToIndex(best.action) : null;
+}
+
+/* ---- src/ui/board.js ---- */
+// SVG board renderer. Pure string output: the caller swaps innerHTML, which
+// keeps the DOM small and makes each frame trivially cheap.
+
+
+
+
+const W = 1000;
+const H = 720;
+const PAD_X = 46;
+const PAD_Y = 34;
+const SPAN_X = 912;
+const SPAN_Y = 648;
+
+function cityPos(i) {
+  const c = CITIES[i];
+  return { x: PAD_X + c.x * SPAN_X, y: PAD_Y + c.y * SPAN_Y };
+}
+
+const ROUTE_HEX = {
+  red: "#c0504d", orange: "#d97f2e", yellow: "#d9b13b", green: "#4f8a4a",
+  blue: "#3f6ea6", purple: "#8c5a9e", black: "#3b3a38", white: "#efe9dc",
+  gray: "#9c9486",
+};
+
+function mix(hex, other, t) {
+  const a = hex.replace("#", "");
+  const b = other.replace("#", "");
+  const pa = [0, 2, 4].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [0, 2, 4].map((i) => parseInt(b.slice(i, i + 2), 16));
+  const out = pa.map((v, i) => Math.round(v + (pb[i] - v) * t));
+  return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// Offsets for crowded city labels: [dx, dy, anchor]
+const LABEL = {
+  "Boston": [-11, -8, "end"],
+  "New York": [10, 2, "start"],
+  "Montreal": [-6, -10, "end"],
+  "Washington": [10, 4, "start"],
+  "Toronto": [9, 0, "start"],
+  "Pittsburgh": [-9, 3, "end"],
+  "Raleigh": [9, 4, "start"],
+  "Charleston": [9, 6, "start"],
+  "Atlanta": [-9, 10, "end"],
+  "Chicago": [-7, -9, "end"],
+  "Sault St. Marie": [2, -11, "middle"],
+  "Duluth": [-8, -4, "end"],
+  "Nashville": [5, 13, "start"],
+  "Saint Louis": [-9, 2, "end"],
+  "Kansas City": [-9, 2, "end"],
+  "Omaha": [-9, -2, "end"],
+  "Oklahoma City": [1, 15, "middle"],
+  "Dallas": [-9, 2, "end"],
+  "Houston": [9, 6, "start"],
+  "New Orleans": [1, 16, "middle"],
+  "Little Rock": [9, -2, "start"],
+  "Helena": [0, -11, "middle"],
+  "Salt Lake City": [1, 16, "middle"],
+  "Denver": [9, 1, "start"],
+  "Santa Fe": [6, 14, "start"],
+  "Phoenix": [1, 15, "middle"],
+  "El Paso": [1, 16, "middle"],
+  "Los Angeles": [1, 16, "middle"],
+  "Las Vegas": [0, -11, "middle"],
+  "San Francisco": [-2, 16, "middle"],
+  "Portland": [9, -3, "start"],
+  "Seattle": [9, -4, "start"],
+  "Vancouver": [9, -2, "start"],
+  "Calgary": [9, -1, "start"],
+  "Winnipeg": [9, -1, "start"],
+  "Miami": [10, 10, "start"],
+};
+
+// Group parallel routes so double routes sit side by side.
+const groups = new Map();
+ROUTES.forEach((r, i) => {
+  const key = `${Math.min(r.a, r.b)}-${Math.max(r.a, r.b)}`;
+  if (!groups.has(key)) groups.set(key, []);
+  groups.get(key).push(i);
+});
+
+function routeGeometry(i) {
+  const r = ROUTES[i];
+  const group = groups.get(`${Math.min(r.a, r.b)}-${Math.max(r.a, r.b)}`);
+  const slot = group.indexOf(i);
+  const off = (slot - (group.length - 1) / 2) * 9.5;
+
+  const A = cityPos(r.a);
+  const B = cityPos(r.b);
+  const dx = B.x - A.x;
+  const dy = B.y - A.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const nx = -uy;
+  const ny = ux;
+  const trim = 11;
+
+  return {
+    ax: A.x + ux * trim + nx * off,
+    ay: A.y + uy * trim + ny * off,
+    bx: B.x - ux * trim + nx * off,
+    by: B.y - uy * trim + ny * off,
+    angle: (Math.atan2(uy, ux) * 180) / Math.PI,
+  };
+}
+
+function routeSvg(i, s, legal) {
+  const r = ROUTES[i];
+  const g = routeGeometry(i);
+  const owner = s.claimed[i];
+  const isLegal = legal && legal[A_CLAIM + i];
+  const length = Math.hypot(g.bx - g.ax, g.by - g.ay);
+  const seg = length / r.len;
+  const carW = Math.min(Math.max(seg * 0.86, 4), 15);
+  const carH = 7.2;
+
+  const base = ROUTE_HEX[r.color] ?? "#9c9486";
+  const fill = owner >= 0
+    ? s.players[owner].color
+    : isLegal ? base : mix(base, "#f4ecdc", 0.3);
+  const stroke = owner >= 0
+    ? "rgba(255,255,255,.65)"
+    : r.color === "white" ? "#b9ae9b" : "rgba(60,50,35,.22)";
+
+  let cars = "";
+  for (let j = 0; j < r.len; j++) {
+    const t = (j + 0.5) / r.len;
+    const cx = g.ax + (g.bx - g.ax) * t;
+    const cy = g.ay + (g.by - g.ay) * t;
+    cars += `<rect x="${(-carW / 2).toFixed(2)}" y="${(-carH / 2).toFixed(2)}" width="${carW.toFixed(2)}" height="${carH}" rx="2.4" fill="${fill}" stroke="${stroke}" stroke-width="0.8" transform="translate(${cx.toFixed(2)},${cy.toFixed(2)}) rotate(${g.angle.toFixed(2)})"/>`;
+  }
+
+  const title = `${CITIES[r.a].name} – ${CITIES[r.b].name}\n${r.len} cars · ${r.color}${owner >= 0 ? `\nClaimed by ${s.players[owner].name}` : ""}`;
+
+  return `<g class="route${isLegal ? " legal" : ""}${owner >= 0 ? " claimed" : ""}" data-route="${i}" tabindex="0" role="button" aria-label="${CITIES[r.a].name} to ${CITIES[r.b].name}">
+    <title>${title}</title>
+    ${isLegal ? `<line x1="${g.ax}" y1="${g.ay}" x2="${g.bx}" y2="${g.by}" stroke="#e9b64c" stroke-width="13" stroke-linecap="round" opacity="0.4"/>` : ""}
+    <line x1="${g.ax}" y1="${g.ay}" x2="${g.bx}" y2="${g.by}" stroke="${stroke}" stroke-width="9" stroke-linecap="round" opacity="0.55"/>
+    ${cars}
+    <line class="hit" x1="${g.ax}" y1="${g.ay}" x2="${g.bx}" y2="${g.by}" stroke="transparent" stroke-width="13"/>
+  </g>`;
+}
+
+function citySvg(i) {
+  const c = CITIES[i];
+  const { x, y } = cityPos(i);
+  const [dx, dy, anchor] = LABEL[c.name] ?? [0, -10, "middle"];
+  return `<g class="city">
+    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6.2" fill="#2f2a22" stroke="#f8f0df" stroke-width="2"/>
+    <text x="${(x + dx).toFixed(1)}" y="${(y + dy).toFixed(1)}" text-anchor="${anchor}">${c.name}</text>
+  </g>`;
+}
+
+function boardSvg(s, legalMask) {
+  const routes = ROUTES.map((_, i) => routeSvg(i, s, legalMask)).join("");
+  const cities = CITIES.map((_, i) => citySvg(i)).join("");
+  return `<defs>
+      <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse">
+        <path d="M26 0H0V26" fill="none" stroke="#d9cdb8" stroke-width="0.5" opacity="0.35"/>
+      </pattern>
+    </defs>
+    <rect width="${W}" height="${H}" fill="url(#grid)"/>
+    <g class="routes">${routes}</g>
+    <g class="cities">${cities}</g>`;
+}
+
+const BOARD_SIZE = { width: W, height: H };
+
+/* ---- src/ui/app.js ---- */
+// Browser controller: renders the engine state and lets you play against the AI.
+
+
+
+
+
+
+
+
+
+
+
+const AI_NAMES = ["Ada", "Bessemer", "Casey"];
+
+const CARD_HEX = {
+  red: "#c0504d",
+  orange: "#d97f2e",
+  yellow: "#d9b13b",
+  green: "#4f8a4a",
+  blue: "#3f6ea6",
+  purple: "#8c5a9e",
+  black: "#3b3a38",
+  white: "#f1ebde",
+};
+
+const ABBR = { red: "R", orange: "O", yellow: "Y", green: "G", blue: "B", purple: "P", black: "K", white: "W" };
+
+const el = (id) => document.getElementById(id);
+const board = el("board");
+const hint = el("hint");
+const overlay = el("overlay");
+const overlayCard = el("overlayCard");
+
+let state = null;
+let humanIdx = 0;
+let settings = { opponents: 1, skill: "normal", variant: "usa" };
+let autoplay = false;
+let aiGeneration = 0;
+let busy = false;
+let overlayMode = null;
+let pickKey = null;
+let pickSel = new Set();
+let hintTimer = 0;
+let editorFormat = "scenario";
+let editorReveal = false;
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+const actorIndex = () => (state.phase === "draft" ? state.draftIdx : state.current);
+const isHumanTurn = () => state && !autoplay && state.phase !== "gameover" && actorIndex() === humanIdx;
+const cardHex = (type) => (type === LOCO ? "#2b2f3a" : CARD_HEX[COLORS[type]]);
+const cardLabel = (type) => (type === LOCO ? "Locomotive (wild)" : COLORS[type][0].toUpperCase() + COLORS[type].slice(1));
+
+function toast(msg) {
+  hint.textContent = msg;
+  hint.classList.add("show");
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => hint.classList.remove("show"), 2400);
+}
+
+function setOverlay(html) {
+  overlayCard.innerHTML = html;
+  overlay.classList.remove("hidden");
+}
+
+function hideOverlay() {
+  overlayMode = null;
+  overlay.classList.add("hidden");
+}
+
+/* ------------------------------------------------------------------ */
+/* Setup screen                                                        */
+/* ------------------------------------------------------------------ */
+
+function showSetup() {
+  aiGeneration++;
+  autoplay = false;
+  busy = false;
+  overlayMode = "setup";
+  const opp = settings.opponents;
+  const skill = settings.skill;
+  setOverlay(`
+    <div class="kicker">Ticket to Ride · USA</div>
+    <h2>Build your rail empire</h2>
+    <p>Claim routes, complete destination tickets, and score the longest continuous line.
+       Pick the original deck or the 1910, Big Cities and Mega expansions. The map, cards
+       and rules run on a deterministic engine with a fixed action space — the same engine
+       powers the self-play training harness.</p>
+
+    <button class="btn link" id="positionBtn" type="button">Set up a custom board / known information →</button>
+    <a class="btn link" href="./train.html" target="_blank" rel="noopener">Train a neural network on self-play →</a>
+
+    <div class="field">
+      <label>Ticket set</label>
+      <div class="seg" data-group="variant">
+        ${VARIANT_ORDER.map((v) => `<button type="button" data-value="${v}" class="${settings.variant === v ? "on" : ""}">${VARIANTS[v].name}<small>${VARIANTS[v].deal} tk</small></button>`).join("")}
+      </div>
+      <p class="variant-note" id="variantNote">${VARIANTS[settings.variant].tagline}</p>
+    </div>
+
+    <div class="field">
+      <label>Opponents</label>
+      <div class="seg" data-group="opponents">
+        ${[1, 2, 3].map((n) => `<button type="button" data-value="${n}" class="${opp === n ? "on" : ""}">${n}<small>${n === 1 ? "rival" : "rivals"}</small></button>`).join("")}
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Opponent skill</label>
+      <div class="seg" data-group="skill">
+        <button type="button" data-value="easy" class="${skill === "easy" ? "on" : ""}">Easy<small>noisy</small></button>
+        <button type="button" data-value="normal" class="${skill === "normal" ? "on" : ""}">Normal<small>heuristic</small></button>
+        <button type="button" data-value="hard" class="${skill === "hard" ? "on" : ""}">Hard<small>MCTS</small></button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Seed (optional, for reproducible games)</label>
+      <div class="seed-row">
+        <input id="seedInput" inputmode="numeric" placeholder="random" autocomplete="off" />
+        <button class="btn" id="randomSeed" type="button">Random</button>
+      </div>
+    </div>
+
+    <div class="setup-actions">
+      <button class="btn gold" id="startBtn" type="button">Start game</button>
+      <button class="btn" id="demoBtn" type="button">Watch AI vs AI</button>
+    </div>
+    <p class="fine">Observation vector: ${OBS_SIZE} floats · action space: ${ACTION_COUNT} · 100 routes · 30 tickets</p>
+  `);
+
+  overlayCard.querySelectorAll(".seg button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const group = btn.parentElement.dataset.group;
+      btn.parentElement.querySelectorAll("button").forEach((b) => b.classList.remove("on"));
+      btn.classList.add("on");
+      settings[group] = group === "opponents" ? Number(btn.dataset.value) : btn.dataset.value;
+      if (group === "variant") el("variantNote").textContent = VARIANTS[settings.variant].tagline;
+    });
+  });
+
+  el("randomSeed").addEventListener("click", () => {
+    el("seedInput").value = String(Math.floor(Math.random() * 1e9));
+  });
+  el("startBtn").addEventListener("click", () => startGame(el("seedInput").value));
+  el("demoBtn").addEventListener("click", () => startGame(el("seedInput").value, true));
+  el("positionBtn").addEventListener("click", openStateEditor);
+  el("seedInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") startGame(el("seedInput").value);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Game lifecycle                                                      */
+/* ------------------------------------------------------------------ */
+
+function startGame(seedText, demo = false) {
+  autoplay = demo;
+  const seed = seedText && !Number.isNaN(Number(seedText))
+    ? Math.abs(Math.floor(Number(seedText))) >>> 0
+    : (Math.random() * 0xffffffff) >>> 0;
+  const numPlayers = settings.opponents + 1;
+  const names = ["You", ...AI_NAMES].slice(0, numPlayers);
+  const isAI = names.map((_, i) => i !== humanIdx);
+  state = createGame({ numPlayers, seed, names, isAI, variant: settings.variant });
+  busy = false;
+  aiGeneration++;
+  overlayMode = null;
+  hideOverlay();
+  render();
+  toast(autoplay
+    ? `${state.rules.name} demo ${seed} — both seats are played by the AI.`
+    : `${state.rules.name} ${seed} — keep at least ${state.rules.keepMin} of ${state.rules.deal} tickets.`);
+  maybeAI();
+}
+
+/* ------------------------------------------------------------------ */
+/* Rendering                                                           */
+/* ------------------------------------------------------------------ */
+
+function render() {
+  if (!state) return;
+  const humanTurn = isHumanTurn();
+  const mask = humanTurn ? actionMask(state) : null;
+
+  board.innerHTML = boardSvg(state, humanTurn && state.phase === "main" ? mask : null);
+  renderScores();
+  renderTurn();
+  renderHand();
+  renderFaceUp(mask);
+  renderTickets();
+  renderLog();
+  syncOverlay();
+}
+
+function renderScores() {
+  const actor = state.phase === "gameover" ? -1 : actorIndex();
+  el("scoreStrip").innerHTML = state.players.map((p) => `
+    <div class="pill ${p.index === actor ? "current" : ""}">
+      <span class="dot" style="background:${p.color}"></span>
+      <span class="pname">${p.name}</span>
+      ${p.index === humanIdx ? '<span class="you">you</span>' : ""}
+      <span class="pstat">${p.score} pts</span>
+      <span class="pstat">${p.trains} cars</span>
+      <span class="pstat">${p.tickets.length} tk</span>
+    </div>`).join("");
+}
+
+function renderTurn() {
+  const actor = state.phase === "gameover" ? humanIdx : actorIndex();
+  const p = state.players[actor];
+  let sub;
+  if (state.phase === "gameover") sub = "Game over — final scoring is on the table.";
+  else if (state.phase === "draft") sub = `Opening draft: keep at least ${state.rules.keepMin} of your ${state.rules.deal} destination tickets.`;
+  else if (state.phase === "tickets") sub = "Choose at least one destination ticket to keep.";
+  else if (state.phase === "drawing") sub = "Draw one more card. A face-up locomotive ends your turn immediately.";
+  else sub = "Claim a glowing route, take train cards, or draw destination tickets.";
+
+  const mine = actor === humanIdx && !autoplay;
+  const label = autoplay ? `${p.name} (demo)` : mine ? "Your turn" : `${p.name}'s turn`;
+  el("turnPanel").innerHTML = `
+    <div class="turn-line">
+      <span class="dot" style="background:${p.color}"></span>
+      <b>${label}</b>
+      ${busy ? '<span class="thinking"><i></i><i></i><i></i></span>' : ""}
+    </div>
+    <p class="turn-sub">${sub}</p>
+    <div class="meta">
+      <span><b>${state.rules.name}</b></span>
+      <span>turn <b>${state.turn + 1}</b></span>
+      <span>deck <b>${state.deck.length}</b></span>
+      <span>obs <b>${OBS_SIZE}</b></span>
+      <span>actions <b>${ACTION_COUNT}</b></span>
+    </div>`;
+}
+
+function renderHand() {
+  const p = state.players[humanIdx];
+  const order = [LOCO, 0, 1, 2, 3, 4, 5, 6, 7];
+  const total = p.hand.reduce((a, b) => a + b, 0);
+  el("handCount").textContent = `${total} cards`;
+  el("hand").innerHTML = order.map((type) => {
+    const n = p.hand[type];
+    const isLoco = type === LOCO;
+    return `<div class="chip ${isLoco ? "loco" : ""} ${n === 0 ? "zero" : ""}"
+        style="${isLoco ? "" : `background:${cardHex(type)};${type === 7 ? "color:#2a2418;" : ""}`}"
+        title="${cardLabel(type)}">
+        ${n}<span class="lbl">${isLoco ? "wild" : COLORS[type]}</span>
+      </div>`;
+  }).join("");
+}
+
+function renderFaceUp(mask) {
+  el("deckCount").textContent = `${state.deck.length} left`;
+  el("faceUp").innerHTML = state.faceUp.map((type, i) => {
+    const playable = mask && mask[A_FACEUP + i];
+    const isLoco = type === LOCO;
+    return `<button class="cardBtn ${isLoco ? "loco" : ""} ${playable ? "playable" : ""}"
+      data-slot="${i}" type="button" ${mask && !playable ? "disabled" : ""}
+      style="background:${cardHex(type)};${type === 7 ? "color:#2a2418;" : ""}"
+      title="${cardLabel(type)}">${isLoco ? "★" : ABBR[COLORS[type]]}</button>`;
+  }).join("");
+
+  const deckBtn = el("deckBtn");
+  const canDraw = mask && mask[A_DECK];
+  deckBtn.classList.toggle("playable", !!canDraw);
+  deckBtn.textContent = state.deck.length > 0 ? "Draw blind"
+    : state.discard.length > 0 ? "Shuffle discard" : "Deck empty";
+}
+
+function renderTickets() {
+  const status = ticketStatus(state, humanIdx);
+  el("tickets").innerHTML = status.length
+    ? status.map((t) => `
+      <div class="ticket ${t.completed ? "done" : ""}">
+        <div class="troute"><b>${CITIES[t.a].name}</b> → <b>${CITIES[t.b].name}</b></div>
+        <div class="tpts">${t.points}</div>
+        ${t.completed ? '<div class="tick">✓</div>' : ""}
+      </div>`).join("")
+    : '<div class="pick-note">No tickets yet.</div>';
+
+  const btn = el("ticketsBtn");
+  const can = isHumanTurn() && state.phase === "main" && state.ticketDeck.length > 0;
+  btn.disabled = !can;
+}
+
+function renderLog() {
+  const entries = state.log.slice(-28).reverse();
+  el("log").innerHTML = entries.map((e) => `<li class="${e.kind}">${e.msg}</li>`).join("");
+}
+
+/* ------------------------------------------------------------------ */
+/* Overlays                                                            */
+/* ------------------------------------------------------------------ */
+
+function syncOverlay() {
+  if (overlayMode === "editor") return;
+  if (state.phase === "gameover") { showResults(); return; }
+  if (!isHumanTurn()) { hideOverlay(); return; }
+  if (state.phase === "draft" || state.phase === "tickets") {
+    const key = `${state.phase}:${state.turn}:${state.draftIdx}:${(state.pendingTickets ?? []).map((t) => `${t.a}-${t.b}`).join("|")}`;
+    if (overlayMode !== "tickets" || pickKey !== key) showTicketPicker(key);
+  } else {
+    hideOverlay();
+  }
+}
+
+function showTicketPicker(key) {
+  overlayMode = "tickets";
+  pickKey = key;
+  const pending = state.pendingTickets ?? [];
+  const min = state.phase === "draft" ? state.rules.keepMin : state.rules.keepDrawMin;
+  // Preselect the most valuable tickets up to the minimum.
+  pickSel = new Set();
+  [...pending.keys()]
+    .sort((a, b) => pending[b].points - pending[a].points)
+    .slice(0, min)
+    .forEach((i) => pickSel.add(i));
+  renderPicker();
+  overlay.classList.remove("hidden");
+}
+
+function renderPicker() {
+  const pending = state.pendingTickets ?? [];
+  const min = state.phase === "draft" ? state.rules.keepMin : state.rules.keepDrawMin;
+  const draft = state.phase === "draft";
+  setOverlay(`
+    <div class="kicker">${draft ? "Opening draft" : "New destination tickets"}</div>
+    <h2>${draft ? "Choose your opening tickets" : "Keep what you can finish"}</h2>
+    <p class="pick-note">Tap tickets to keep or discard. Keep at least ${min}. Unkept tickets go under the deck; completed tickets score their value, missed ones cost you the same.</p>
+    <div class="pick-grid">
+      ${pending.map((t, i) => `
+        <button class="pick ${pickSel.has(i) ? "sel" : ""}" data-pick="${i}" type="button">
+          <span class="pcheck">✓</span>
+          <div class="pfrom">${CITIES[t.a].name}</div>
+          <div class="parrow">↓ direct connection ↓</div>
+          <div class="pto">${CITIES[t.b].name}</div>
+          <div class="ppts">${t.points}<small>points</small></div>
+        </button>`).join("")}
+    </div>
+    <div class="setup-actions">
+      <button class="btn gold" id="pickConfirm" type="button" ${pickSel.size < min ? "disabled" : ""}>
+        Keep ${pickSel.size} ticket${pickSel.size === 1 ? "" : "s"}
+      </button>
+    </div>
+    <p class="fine">${state.players[actorIndex()].name} · ${state.players[actorIndex()].trains} trains remaining</p>
+  `);
+
+  overlayCard.querySelectorAll(".pick").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const i = Number(btn.dataset.pick);
+      if (pickSel.has(i)) pickSel.delete(i); else pickSel.add(i);
+      renderPicker();
+    });
+  });
+
+  const confirm = el("pickConfirm");
+  if (confirm) {
+    confirm.addEventListener("click", () => {
+      if (pickSel.size < min) return;
+      let mask = 0;
+      for (const i of pickSel) mask |= 1 << i;
+      hideOverlay();
+      state = applyAction(state, { type: "keep", mask });
+      afterHumanAction();
+    });
+  }
+}
+
+function showResults() {
+  if (overlayMode === "results") return;
+  overlayMode = "results";
+  const ranked = [...state.results].sort((a, b) => b.total - a.total);
+  const winnerNames = state.winner.map((i) => state.players[i].name);
+  const youWon = state.winner.includes(humanIdx);
+  const headline = youWon
+    ? (winnerNames.length > 1 ? "It's a shared victory" : "You win")
+    : `${winnerNames.join(" & ")} ${winnerNames.length > 1 ? "win" : "wins"}`;
+
+  setOverlay(`
+    <div class="kicker">Final scoring</div>
+    <h2>${headline}</h2>
+    <p>Route points are already banked. Destination tickets pay out now — ${state.rules.longestBonus && state.rules.globetrotterBonus
+      ? "the longest railway and the most completed tickets both earn a bonus."
+      : state.rules.longestBonus
+        ? "the longest continuous railway earns +10."
+        : state.rules.globetrotterBonus
+          ? "the player with the most completed tickets earns +15."
+          : "this variant has no bonus cards."}</p>
+    <table class="results">
+      <thead><tr><th>Player</th><th>Routes</th><th>Tickets</th><th>Bonus</th><th>Total</th></tr></thead>
+      <tbody>
+        ${ranked.map((r) => {
+          const p = state.players[r.player];
+          const bonusTitle = [
+            r.longestBonus ? `Longest route +${r.longestBonus}` : "",
+            r.globetrotterBonus ? `Most tickets +${r.globetrotterBonus}` : "",
+          ].filter(Boolean).join(" · ") || "No bonus in this variant";
+          return `<tr class="${state.winner.includes(r.player) ? "win" : ""}">
+            <td><span class="who"><span class="dot" style="background:${p.color}"></span>${p.name}${r.player === humanIdx ? " (you)" : ""}</span>
+              <span class="tnote">${r.completedCount}/${r.ticketsTotal} tickets · longest ${r.longest} cars</span></td>
+            <td>${r.routePoints}</td>
+            <td>${r.ticketPoints > 0 ? "+" : ""}${r.ticketPoints}</td>
+            <td title="${bonusTitle}">${r.bonus ? `+${r.bonus}` : "—"}</td>
+            <td><b>${r.total}</b></td>
+          </tr>`;
+        }).join("")}
+      </tbody>
+    </table>
+    <div class="setup-actions">
+      <button class="btn gold" id="againBtn" type="button">Play again</button>
+      <button class="btn" id="setupBtn" type="button">Change setup</button>
+    </div>
+    <p class="fine">Seed ${state.seed} · ${state.rules.name} · ${state.turn} turns played</p>
+  `);
+
+  el("againBtn").addEventListener("click", () => startGame("", autoplay));
+  el("setupBtn").addEventListener("click", showSetup);
+}
+
+/* ------------------------------------------------------------------ */
+/* Position editor                                                     */
+/* ------------------------------------------------------------------ */
+
+function editableState() {
+  if (state) {
+    let s = state;
+    while (s.phase === "draft") {
+      s = applyAction(s, { type: "keep", mask: (1 << s.rules.keepMin) - 1 });
+    }
+    return s;
+  }
+  const numPlayers = settings.opponents + 1;
+  const names = ["You", ...AI_NAMES].slice(0, numPlayers);
+  let s = createGame({
+    numPlayers,
+    seed: 424242,
+    names,
+    isAI: names.map((_, i) => i !== humanIdx),
+    variant: settings.variant,
+  });
+  while (s.phase === "draft") {
+    s = applyAction(s, { type: "keep", mask: (1 << s.rules.keepMin) - 1 });
+  }
+  return s;
+}
+
+function editorText(snapshot) {
+  const obj = editorFormat === "full"
+    ? stateToJSON(snapshot)
+    : scenarioFromState(snapshot, humanIdx, { reveal: editorReveal });
+  return JSON.stringify(obj, null, 2);
+}
+
+function openStateEditor() {
+  aiGeneration++;
+  busy = false;
+  overlayMode = "editor";
+  editorFormat = "scenario";
+  editorReveal = false;
+  renderEditor();
+}
+
+function renderEditor() {
+  const snapshot = editableState();
+  const full = editorFormat === "full";
+  const info = informationState(snapshot, humanIdx);
+  const knownHand = snapshot.players[humanIdx].hand.reduce((a, b) => a + b, 0);
+  setOverlay(`
+    <div class="kicker">Position editor</div>
+    <h2>Set the board and information</h2>
+    <p>Everything you name is <b>known</b>. Opponent hands, deck contents and unnamed
+       tickets are <b>unknown</b> and sampled from the remaining pool when you apply.
+       Use the full-state view to author a position card-for-card.</p>
+
+    <div class="meta" style="margin-top:0;border-top:0;padding-top:0">
+      <span>seat <b>${snapshot.players[humanIdx].name}</b></span>
+      <span>known hand <b>${knownHand}</b></span>
+      <span>known tickets <b>${snapshot.players[humanIdx].tickets.length}</b></span>
+      <span>unknown cards <b>${info.unknown.cardTotal}</b></span>
+      <span>unknown tickets <b>${info.unknown.ticketTotal}</b></span>
+    </div>
+
+    <div class="seg" id="formatSeg">
+      <button type="button" data-format="scenario" class="${full ? "" : "on"}">Scenario<small>known + unknown</small></button>
+      <button type="button" data-format="full" class="${full ? "on" : ""}">Full state<small>exact cards</small></button>
+    </div>
+
+    <label class="check ${full ? "disabled" : ""}">
+      <input type="checkbox" id="revealHidden" ${editorReveal ? "checked" : ""} ${full ? "disabled" : ""} />
+      Reveal hidden information (author every card and ticket exactly)
+    </label>
+
+    <textarea id="stateJson" class="state-json" spellcheck="false" autocomplete="off"></textarea>
+    <div id="stateError" class="state-error"></div>
+
+    <div class="setup-actions">
+      <button class="btn gold" id="applyState" type="button">Apply position</button>
+      <button class="btn" id="reloadState" type="button">Reload</button>
+      <button class="btn ghost" id="cancelState" type="button">Cancel</button>
+    </div>
+    <p class="fine">Scenario keys: players[].hand (counts or {count, known}), players[].tickets
+      ({from, to, points} or {count}), claimed [{from, to, color, slot, owner}],
+      faceUp, deck, discard, ticketDeck, pendingTickets.</p>
+  `);
+
+  const area = el("stateJson");
+  area.value = editorText(snapshot);
+
+  overlayCard.querySelectorAll("#formatSeg button").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      editorFormat = btn.dataset.format;
+      renderEditor();
+    });
+  });
+
+  const reveal = el("revealHidden");
+  if (reveal && !full) {
+    reveal.addEventListener("change", () => {
+      editorReveal = reveal.checked;
+      area.value = editorText(editableState());
+    });
+  }
+
+  el("reloadState").addEventListener("click", () => {
+    area.value = editorText(editableState());
+    el("stateError").textContent = "";
+  });
+
+  el("cancelState").addEventListener("click", () => {
+    hideOverlay();
+    if (state) render(); else showSetup();
+  });
+
+  el("applyState").addEventListener("click", () => {
+    try {
+      const parsed = JSON.parse(area.value);
+      const next = editorFormat === "full"
+        ? stateFromJSON(parsed)
+        : stateFromScenario(parsed);
+      state = next;
+      autoplay = false;
+      aiGeneration++;
+      busy = false;
+      hideOverlay();
+      render();
+      toast("Position loaded — play continues from here.");
+      maybeAI();
+    } catch (err) {
+      el("stateError").textContent = err.message;
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Human moves                                                         */
+/* ------------------------------------------------------------------ */
+
+function claimBlockReason(i) {
+  const p = state.players[humanIdx];
+  const route = ROUTES[i];
+  if (state.claimed[i] >= 0) return "That route is already claimed.";
+  if (p.trains < route.len) return "You don't have enough trains left for that route.";
+  const pay = paymentFor(state, humanIdx, i);
+  if (!pay) {
+    return `You need ${route.len} ${route.color === "gray" ? "matching" : route.color} card${route.len > 1 ? "s" : ""} (locomotives count as wild).`;
+  }
+  return "That route is blocked — the parallel track is already in use.";
+}
+
+function afterHumanAction() {
+  aiGeneration++;
+  busy = false;
+  render();
+  maybeAI();
+}
+
+function humanRoute(i) {
+  if (!isHumanTurn()) return toast("Wait for your turn.");
+  if (state.phase !== "main") return toast("Finish drawing your cards first.");
+  const mask = actionMask(state);
+  if (!mask[A_CLAIM + i]) return toast(claimBlockReason(i));
+  state = applyAction(state, { type: "route", route: i });
+  afterHumanAction();
+}
+
+function humanFaceUp(slot) {
+  if (!isHumanTurn()) return toast("Wait for your turn.");
+  if (state.phase !== "main" && state.phase !== "drawing") return toast("You can't draw cards right now.");
+  const mask = actionMask(state);
+  if (!mask[A_FACEUP + slot]) {
+    return toast(state.faceUp[slot] === LOCO && state.drawn > 0
+      ? "A face-up locomotive must be your first draw."
+      : "Can't take that card.");
+  }
+  state = applyAction(state, { type: "faceUp", slot });
+  afterHumanAction();
+}
+
+function humanDeck() {
+  if (!isHumanTurn()) return toast("Wait for your turn.");
+  if (state.phase !== "main" && state.phase !== "drawing") return toast("You can't draw cards right now.");
+  const mask = actionMask(state);
+  if (!mask[A_DECK]) return toast("The deck and discard pile are empty.");
+  state = applyAction(state, { type: "deck" });
+  afterHumanAction();
+}
+
+function humanTickets() {
+  if (!isHumanTurn()) return toast("Wait for your turn.");
+  if (state.phase !== "main") return toast("Finish your action first.");
+  if (state.ticketDeck.length === 0) return toast("No destination tickets left.");
+  state = applyAction(state, { type: "tickets" });
+  afterHumanAction();
+}
+
+/* ------------------------------------------------------------------ */
+/* AI turns                                                            */
+/* ------------------------------------------------------------------ */
+
+function maybeAI() {
+  if (!state || state.phase === "gameover") return;
+  if (isHumanTurn()) return;
+  if (busy) return;
+
+  const gen = aiGeneration;
+  busy = true;
+  renderTurn();
+
+  const delay = autoplay ? 35 : 280 + Math.random() * 320;
+  setTimeout(() => {
+    if (gen !== aiGeneration || !state || state.phase === "gameover") { busy = false; return; }
+    let idx = null;
+    try {
+      if (settings.skill === "hard") {
+        idx = mctsAction(state, { iterations: 48, maxRollout: 26 });
+      }
+      if (idx === null) {
+        idx = heuristicAction(state, Math.random, settings.skill === "easy"
+          ? { epsilon: 0.35, noise: 1.8 }
+          : { noise: 0.6 });
+      }
+    } catch (err) {
+      console.error(err);
+    }
+    if (idx === null || !legalActions(state).length) { busy = false; return; }
+    state = applyAction(state, indexToAction(idx));
+    busy = false;
+    render();
+    maybeAI();
+  }, delay);
+}
+
+/* ------------------------------------------------------------------ */
+/* Wiring                                                              */
+/* ------------------------------------------------------------------ */
+
+board.addEventListener("click", (e) => {
+  const g = e.target.closest?.("[data-route]");
+  if (!g) return;
+  humanRoute(Number(g.dataset.route));
+});
+
+board.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const g = e.target.closest?.("[data-route]");
+  if (!g) return;
+  e.preventDefault();
+  humanRoute(Number(g.dataset.route));
+});
+
+el("faceUp").addEventListener("click", (e) => {
+  const btn = e.target.closest?.("[data-slot]");
+  if (btn) humanFaceUp(Number(btn.dataset.slot));
+});
+
+el("deckBtn").addEventListener("click", humanDeck);
+el("ticketsBtn").addEventListener("click", humanTickets);
+
+el("stateBtn").addEventListener("click", openStateEditor);
+
+el("newGameBtn").addEventListener("click", () => {
+  aiGeneration++;
+  busy = false;
+  showSetup();
+});
+
+overlay.addEventListener("click", (e) => {
+  // Clicking the backdrop does nothing: every overlay has explicit actions.
+  if (e.target === overlay && overlayMode === "results") hideOverlay();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && overlayMode === "results") hideOverlay();
+});
+
+// Boot: allow ?seed=... for reproducible games from the URL.
+const urlSeed = new URLSearchParams(location.search).get("seed");
+if (urlSeed) {
+  startGame(urlSeed);
+} else {
+  showSetup();
+}
+})();
+  </script>
+</body>
+</html>

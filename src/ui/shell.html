@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#12141a" />
+  <title>Ticket to Ride — AI lab</title>
+  <!--HEAD-->
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">🚂</span>
+        <div class="brand-text">
+          <h1>Ticket to Ride</h1>
+          <p>USA board · self-play lab</p>
+        </div>
+      </div>
+      <div id="scoreStrip" class="score-strip"></div>
+      <div class="top-actions">
+        <button id="stateBtn" class="btn ghost" type="button">Position</button>
+        <button id="newGameBtn" class="btn ghost" type="button">New game</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="board-panel">
+        <div class="board-frame">
+          <svg id="board" viewBox="0 0 1000 720" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Ticket to Ride USA map"></svg>
+        </div>
+        <div id="hint" class="hint" role="status" aria-live="polite"></div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="panel turn-panel" id="turnPanel"></section>
+
+        <section class="panel">
+          <h3>Your hand <span id="handCount" class="count"></span></h3>
+          <div id="hand" class="hand"></div>
+        </section>
+
+        <section class="panel">
+          <h3>Face-up <span id="deckCount" class="count"></span></h3>
+          <div id="faceUp" class="faceup"></div>
+          <button id="deckBtn" class="btn deck-btn" type="button">Draw blind</button>
+        </section>
+
+        <section class="panel">
+          <h3>Destination tickets <button id="ticketsBtn" class="btn mini" type="button">Draw 3</button></h3>
+          <div id="tickets" class="tickets"></div>
+        </section>
+
+        <section class="panel log-panel">
+          <h3>Log</h3>
+          <ol id="log" class="log"></ol>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div id="overlay" class="overlay hidden">
+    <div id="overlayCard" class="overlay-card" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!--SCRIPT-->
+</body>
+</html>
