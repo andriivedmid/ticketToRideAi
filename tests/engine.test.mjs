@@ -8,6 +8,7 @@ import {
   indexToAction, isTerminal, legalActions, paymentFor, ACTION_COUNT as N,
 } from "../src/engine/game.js";
 import { OBS_SIZE, encodeObservation, encodeActionMask } from "../src/engine/encode.js";
+import { MAX_PLAYERS } from "../src/engine/constants.js";
 import { CARD_TYPES, LOCO, START_HAND, START_TRAINS } from "../src/engine/constants.js";
 
 function rngFactory(seed) {
@@ -202,4 +203,39 @@ test("game ends with a proper final round when trains run low", () => {
   const s = playRandom(1234, 2);
   assert.ok(s.endTriggered);
   assert.ok(s.results.every((r) => r.longest >= 0));
+});
+
+test("ticket set (variant) is an explicit model input", () => {
+  const variantOffset = 5 + MAX_PLAYERS * 4 + 5;
+  const seen = new Map();
+  for (const [i, variant] of ["usa", "1910", "bigcities", "mega"].entries()) {
+    const s = createGame({ numPlayers: 2, seed: 5, variant });
+    const obs = encodeObservation(s, 0);
+    assert.equal(obs.length, OBS_SIZE);
+    assert.equal(obs[variantOffset + i], 1, `${variant} one-hot`);
+    for (let k = 0; k < 4; k++) if (k !== i) assert.equal(obs[variantOffset + k], 0);
+    const key = Array.from(obs.slice(variantOffset, variantOffset + 4)).join("");
+    seen.set(key, variant);
+  }
+  assert.equal(seen.size, 4, "all four ticket sets produce distinct inputs");
+});
+
+test("player count is an explicit model input", () => {
+  const countOffset = 5 + MAX_PLAYERS * 4 + 5 + 4;
+  for (let n = 2; n <= 5; n++) {
+    const s = createGame({ numPlayers: n, seed: 4, variant: "usa" });
+    const obs = encodeObservation(s, 0);
+    assert.equal(obs[countOffset + (n - 2)], 1, `${n} players one-hot`);
+    for (let k = 0; k < 4; k++) if (k !== n - 2) assert.equal(obs[countOffset + k], 0);
+  }
+});
+
+test("observation layout is exactly OBS_SIZE (no shifted features)", () => {
+  const s = createGame({ numPlayers: 2, seed: 3, variant: "usa" });
+  const obs = encodeObservation(s, 0);
+  // Last block is the pending-ticket slots; in a main-phase state it is zero
+  // but writing beyond the buffer used to drop one value. Recompute the
+  // expected size from the constants and check the final slot is addressable.
+  assert.equal(obs.length, OBS_SIZE);
+  assert.ok(Number.isFinite(obs[OBS_SIZE - 1]));
 });

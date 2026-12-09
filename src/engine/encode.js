@@ -22,6 +22,7 @@ export const OBS_SIZE =
   MAX_PLAYERS * 4 +                    // public per-player stats
   5 +                                  // phase one-hot
   4 +                                  // variant one-hot
+  4 +                                  // player count one-hot (2..5)
   7 +                                  // scalar globals
   CARD_TYPES +                         // own hand counts
   TICKET_SLOTS * (2 + N_CITIES) +      // own destination tickets
@@ -59,8 +60,9 @@ export function encodeObservation(s, playerIdx, out) {
 
   const me = s.players[playerIdx];
 
-  // --- whose turn / phase ---
-  b.one(s.current === playerIdx ? 0 : -1, 1);
+  // --- whose turn ---
+  // One-hot over seats. A separate "is my turn" flag is unnecessary: the
+  // viewer knows its own seat index.
   b.one(s.current, 5);
 
   // --- public player stats ---
@@ -79,6 +81,9 @@ export function encodeObservation(s, playerIdx, out) {
 
   // --- variant (USA / 1910 / Big Cities / Mega) ---
   b.one(VARIANT_ORDER.indexOf(s.variant ?? "usa"), 4);
+
+  // --- player count (2..5) ---
+  b.one(s.numPlayers - 2, 4);
 
   // --- scalar globals ---
   b.val(s.drawn / 2);

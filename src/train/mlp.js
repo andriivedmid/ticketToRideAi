@@ -53,6 +53,31 @@ export class TinyNet {
     return this.params.reduce((a, p) => a + p.length, 0);
   }
 
+  get weightSize() {
+    return this.paramCount;
+  }
+
+  getWeights() {
+    const out = new Float32Array(this.weightSize);
+    let offset = 0;
+    for (const p of this.params) {
+      out.set(p, offset);
+      offset += p.length;
+    }
+    return out;
+  }
+
+  setWeights(flat) {
+    if (!flat || flat.length !== this.weightSize) {
+      throw new Error(`weights must have ${this.weightSize} values`);
+    }
+    let offset = 0;
+    for (const p of this.params) {
+      p.set(flat.subarray(offset, offset + p.length));
+      offset += p.length;
+    }
+  }
+
   forward(obs, mask) {
     const { hidden: H, obsSize: O, actionCount: A } = this;
     const h = this.h;
@@ -178,6 +203,27 @@ export class TinyNet {
   }
 
   /** Adam update. Call once per mini-batch with scale = 1/batchSize. */
+  getGradients() {
+    const out = new Float32Array(this.weightSize);
+    let offset = 0;
+    for (const g of this.grads) {
+      out.set(g, offset);
+      offset += g.length;
+    }
+    return out;
+  }
+
+  setGradients(flat) {
+    if (!flat || flat.length !== this.weightSize) {
+      throw new Error(`gradients must have ${this.weightSize} values`);
+    }
+    let offset = 0;
+    for (const g of this.grads) {
+      g.set(flat.subarray(offset, offset + g.length));
+      offset += g.length;
+    }
+  }
+
   step(lr, scale = 1) {
     this.t++;
     const bc1 = 1 - Math.pow(0.9, this.t);

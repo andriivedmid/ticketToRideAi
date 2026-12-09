@@ -44,7 +44,7 @@ Last updated after the browser self-play trainer.
 - [x] Fast rollout policy and state evaluation
 
 ### Training
-- [x] Fixed observation tensor (2645 floats) with variant one-hot, own tickets/hand, board state
+- [x] Fixed observation tensor (2649 floats) with ticket-set and player-count one-hots, own tickets/hand, board state
 - [x] Fixed action space (138 actions), 5-bit ticket-keep masks covering Mega
 - [x] Self-play dataset generator (gzipped JSONL, rank rewards, score margin)
 - [x] PyTorch policy/value MLP trainer with masked policy loss
@@ -53,6 +53,7 @@ Last updated after the browser self-play trainer.
 - [x] In-browser MLP (manual backprop + Adam) with masked policy/value heads
 - [x] Standalone `train.html`: self-play, DAgger expert labels, live curves, pause/stop, model download
 - [x] Persistent default model: browser storage, file import, and optional bundled `models/default.json`
+- [x] Multi-core mode: Web Worker self-play, data-parallel gradient sync, distributed evaluation, scaled learning rate
 
 ### Tooling / quality
 - [x] Single-file bundler with duplicate-symbol detection

@@ -96,3 +96,19 @@ test("fromJSON restores weights and predictions", () => {
   }
   assert.throws(() => TinyNet.fromJSON({ format: "nope" }), /Not a Ticket/);
 });
+
+test("flat weights export and import between replicas", () => {
+  const a = new TinyNet(4, 3, 5, 1);
+  const b = new TinyNet(4, 3, 5, 2);
+  const flat = a.getWeights();
+  assert.equal(flat.length, a.weightSize);
+  assert.equal(flat.length, 4 * 5 + 5 + 3 * 5 + 3 + 5 + 1);
+
+  b.setWeights(flat);
+  const obs = new Float32Array([0.1, -0.2, 0.3, 0.4]);
+  const mask = new Uint8Array([1, 1, 1]);
+  const va = a.forward(obs, mask);
+  const vb = b.forward(obs, mask);
+  assert.ok(Math.abs(va - vb) < 1e-5);
+  assert.deepEqual(Array.from(b.getWeights()), Array.from(flat));
+});

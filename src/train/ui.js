@@ -4,6 +4,7 @@ import { VARIANTS, VARIANT_ORDER } from "../engine/tickets.js";
 import { ACTION_COUNT } from "../engine/game.js";
 import { OBS_SIZE } from "../engine/encode.js";
 import { SelfPlayTrainer } from "./trainer.js";
+import { ParallelTrainer } from "./parallel-trainer.js";
 import { TinyNet } from "./mlp.js";
 import { clearDefaultModel, loadDefaultModel, saveDefaultModel } from "./model-store.js";
 
@@ -11,8 +12,8 @@ const $ = (id) => document.getElementById(id);
 
 const PRESETS = {
   quick: { gamesPerGen: 8, generations: 2, epochs: 2, hidden: 64, batch: 32, lr: 0.0015, evalGames: 8 },
-  standard: { gamesPerGen: 24, generations: 5, epochs: 5, hidden: 96, batch: 32, lr: 0.0015, evalGames: 16 },
-  deep: { gamesPerGen: 40, generations: 10, epochs: 8, hidden: 128, batch: 32, lr: 0.001, evalGames: 24 },
+  standard: { gamesPerGen: 24, generations: 5, epochs: 5, hidden: 96, batch: 32, lr: 0.0015, evalGames: 24 },
+  deep: { gamesPerGen: 40, generations: 10, epochs: 8, hidden: 128, batch: 32, lr: 0.001, evalGames: 32 },
 };
 
 let trainer = null;
@@ -164,14 +165,32 @@ function stat(id, text, cls) {
   node.className = cls ?? "";
 }
 
+function initWorkerSelect() {
+  const cores = Math.max(1, navigator.hardwareConcurrency || 4);
+  const select = $("cfgWorkers");
+  const values = [...new Set([1, 2, 4, Math.min(8, cores), cores])]
+    .filter((n) => n >= 1 && n <= cores)
+    .sort((a, b) => a - b);
+  select.innerHTML = `<option value="auto">All cores (${cores})</option>`
+    + values.map((n) => `<option value="${n}">${n}</option>`).join("");
+  select.value = "auto";
+}
+
 function readConfig() {
   const num = (id, fallback) => {
     const v = Number($(id).value);
     return Number.isFinite(v) ? v : fallback;
   };
+  const cores = Math.max(1, navigator.hardwareConcurrency || 4);
+  const workerChoice = $("cfgWorkers").value;
+  const workers = workerChoice === "auto"
+    ? cores
+    : Math.max(1, Math.min(32, Number(workerChoice) || 1));
+
   return {
     variant: $("cfgVariant").value,
     players: Number($("cfgPlayers").value),
+    workers,
     gamesPerGen: Math.max(1, Math.round(num("cfgGames", 24))),
     generations: Math.max(1, Math.round(num("cfgGens", 5))),
     epochs: Math.max(1, Math.round(num("cfgEpochs", 5))),
@@ -317,6 +336,65 @@ function drawChart() {
 /* Training                                                            */
 /* ------------------------------------------------------------------ */
 
+function handleProgress(p) {
+  if (p.phase === "self-play") {
+    setBar("gameBar", p.games ? p.game / p.games : 0);
+    setBar("trainBar", 0);
+    updateStats({ gen: p.generation, samples: p.samples });
+  } else if (p.phase === "train") {
+    setBar("gameBar", 1);
+    setBar("trainBar", ((p.epoch - 1) + p.batch / Math.max(1, p.batches)) / Math.max(1, p.epochs));
+    updateStats({
+      gen: p.generation,
+      lossP: p.lossP,
+      lossV: p.lossV,
+      accuracy: p.accuracy,
+    });
+  }
+  $("elapsed").textContent = fmtTime(p.elapsed ?? Date.now() - startedAt);
+}
+
+function handleGeneration(g) {
+  history.push(g);
+  drawChart();
+  updateStats({
+    gen: g.generation,
+    samples: g.samples,
+    lossP: g.lossP,
+    lossV: g.lossV,
+    accuracy: g.accuracy,
+    winRate: g.winRate,
+  });
+}
+
+function handleDone({ stopped, model, best, elapsed }) {
+  lastModel = model;
+  lastBest = best;
+  $("elapsed").textContent = fmtTime(elapsed);
+  setBar("gameBar", stopped ? 0 : 1);
+  setBar("trainBar", stopped ? 0 : 1);
+  setPhase(stopped ? "Stopped" : "Finished");
+  logLine(stopped ? "Stopped by user." : `Finished in ${fmtTime(elapsed)}.`);
+  if (best) {
+    logLine(`Best: generation ${best.generation} · ${(best.winRate * 100).toFixed(0)}% vs heuristic · policy ${best.lossP.toFixed(3)}`);
+  }
+  logLine("Model ready — use Download model.json.");
+}
+
+function handleError(err) {
+  logLine(`Error: ${err.message}`, true);
+  setPhase("Error — see log");
+}
+
+const TRAINER_HOOKS = {
+  onStatus: (text) => setPhase(text),
+  onLog: (text) => logLine(text),
+  onProgress: handleProgress,
+  onGeneration: handleGeneration,
+  onDone: handleDone,
+  onError: handleError,
+};
+
 async function start() {
   if (running) return;
   await defaultReady;
@@ -349,67 +427,22 @@ async function start() {
     ? `Starting weights: ${savedDefault?.storage === "bundled" ? "bundled" : "saved"} default (hidden ${config.initialModel.hidden}${savedDefault?.meta?.generation ? `, gen ${savedDefault.meta.generation}` : ""}).`
     : "Starting weights: random initialization.");
   logLine(`Net ${config.hidden} hidden units · ${config.epochs} epochs · lr ${config.lr}`);
+  logLine(`CPU: ${config.workers} worker thread(s) · ${navigator.hardwareConcurrency ?? 1} logical core(s).`);
   logLine(`Seat evaluation against the heuristic with ε=${config.evalEpsilon}`);
 
   timer = setInterval(() => {
     $("elapsed").textContent = fmtTime(Date.now() - startedAt);
   }, 500);
 
+  const useWorkers = config.workers > 1 && !!globalThis.TTR_WORKER_SOURCE_B64;
+  if (config.workers > 1 && !useWorkers) {
+    logLine("Worker bundle unavailable — training on one thread. Run npm run build.", true);
+  }
+
   try {
-    trainer = new SelfPlayTrainer(config, {
-    onStatus: (text) => setPhase(text),
-    onLog: (text) => logLine(text),
-
-    onProgress: (p) => {
-      if (p.phase === "self-play") {
-        setBar("gameBar", p.game / p.games);
-        setBar("trainBar", 0);
-        updateStats({ gen: p.generation, samples: p.samples });
-      } else if (p.phase === "train") {
-        setBar("gameBar", 1);
-        setBar("trainBar", ((p.epoch - 1) + p.batch / p.batches) / p.epochs);
-        updateStats({
-          gen: p.generation,
-          lossP: p.lossP,
-          lossV: p.lossV,
-          accuracy: p.accuracy,
-        });
-      }
-      $("elapsed").textContent = fmtTime(p.elapsed);
-    },
-
-    onGeneration: (g) => {
-      history.push(g);
-      drawChart();
-      updateStats({
-        gen: g.generation,
-        samples: g.samples,
-        lossP: g.lossP,
-        lossV: g.lossV,
-        accuracy: g.accuracy,
-        winRate: g.winRate,
-      });
-    },
-
-    onDone: ({ stopped, model, best, elapsed }) => {
-      lastModel = model;
-      lastBest = best;
-      $("elapsed").textContent = fmtTime(elapsed);
-      setBar("gameBar", stopped ? 0 : 1);
-      setBar("trainBar", stopped ? 0 : 1);
-      setPhase(stopped ? "Stopped" : "Finished");
-      logLine(stopped ? "Stopped by user." : `Finished in ${fmtTime(elapsed)}.`);
-      if (best) {
-        logLine(`Best: generation ${best.generation} · ${(best.winRate * 100).toFixed(0)}% vs heuristic · policy ${best.lossP.toFixed(3)}`);
-      }
-      logLine("Model ready — use Download model.json.");
-    },
-
-    onError: (err) => {
-      logLine(`Error: ${err.message}`, true);
-      setPhase("Error — see log");
-    },
-    });
+    trainer = useWorkers
+      ? new ParallelTrainer(config, TRAINER_HOOKS)
+      : new SelfPlayTrainer(config, TRAINER_HOOKS);
   } catch (err) {
     running = false;
     if (timer) { clearInterval(timer); timer = null; }
@@ -521,6 +554,7 @@ window.addEventListener("beforeunload", (e) => {
   e.returnValue = "";
 });
 
+initWorkerSelect();
 applyPreset("standard");
 updateDefaultNote();
 drawChart();

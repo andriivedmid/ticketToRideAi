@@ -19,7 +19,7 @@ export const TRAINER_DEFAULTS = {
   lr: 0.0015,
   batch: 32,
   epsilon: 0.12,
-  evalGames: 16,
+  evalGames: 24,
   evalEpsilon: 0.1,
   behavior: "auto",
   seed: 1234,
@@ -235,6 +235,8 @@ export class SelfPlayTrainer {
       this.paused = false;
       this.stopped = false;
       const model = (this.bestNet ?? this.net).toJSON();
+      model.variant = cfg.variant;
+      model.players = cfg.players;
       H.onStatus?.(stopped ? "Stopped" : "Finished");
       H.onDone?.({
         stopped,

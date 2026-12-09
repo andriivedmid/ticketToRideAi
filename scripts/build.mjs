@@ -36,8 +36,23 @@ const TRAIN_MODULES = [
   "src/train/mlp.js",
   "src/train/selfplay-core.js",
   "src/train/model-store.js",
+  "src/train/sample-codec.js",
   "src/train/trainer.js",
+  "src/train/parallel-trainer.js",
   "src/train/ui.js",
+];
+
+const WORKER_MODULES = [
+  "src/engine/constants.js",
+  "src/engine/map.js",
+  "src/engine/tickets.js",
+  "src/engine/game.js",
+  "src/engine/encode.js",
+  "src/ai/heuristic.js",
+  "src/train/mlp.js",
+  "src/train/selfplay-core.js",
+  "src/train/sample-codec.js",
+  "src/train/worker.js",
 ];
 
 const IMPORT_RE = /^import\s+[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*$/gm;
@@ -104,6 +119,8 @@ const dev = gameShell
 const trainShell = await readFile(resolve(ROOT, "src/train/train-shell.html"), "utf8");
 const trainCss = await readFile(resolve(ROOT, "src/train/train.css"), "utf8");
 const train = await bundleModules(TRAIN_MODULES);
+const worker = await bundleModules(WORKER_MODULES);
+const workerSource = `globalThis.TTR_WORKER_SOURCE_B64 = "${Buffer.from(worker.js, "utf8").toString("base64")}";\n`;
 
 // Optional repository default. Save a downloaded model as models/default.json
 // and rebuild to ship it with train.html (used when browser storage is empty).
@@ -122,7 +139,7 @@ try {
 
 const trainHtml = trainShell
   .replace("<!--HEAD-->", `${favicon("🧠")}\n  <style>\n${trainCss}\n  </style>`)
-  .replace("<!--SCRIPT-->", `<script>\n${bundledDefault}${train.js}\n  </script>`);
+  .replace("<!--SCRIPT-->", `<script>\n${workerSource}${bundledDefault}${train.js}\n  </script>`);
 
 await writeFile(resolve(ROOT, "index.html"), built);
 await writeFile(resolve(ROOT, "dev.html"), dev);
@@ -132,4 +149,4 @@ const kb = (s) => `${(Buffer.byteLength(s) / 1024).toFixed(1)} KB`;
 console.log(`index.html  ${kb(built)}  (self-contained game)`);
 console.log(`dev.html    ${kb(dev)}  (modules, needs a server)`);
 console.log(`train.html  ${kb(trainHtml)}  (self-contained trainer)`);
-console.log(`symbols     game ${game.count}, trainer ${train.count}`);
+console.log(`symbols     game ${game.count}, trainer ${train.count}, worker ${worker.count}`);

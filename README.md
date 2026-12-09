@@ -88,27 +88,32 @@ Everything a policy needs is in two functions:
 import { encodeObservation, OBS_SIZE } from "./src/engine/encode.js";
 import { legalActions, actionMask, applyAction } from "./src/engine/game.js";
 
-const obs = encodeObservation(state, playerIdx); // Float32Array(2645)
+const obs = encodeObservation(state, playerIdx); // Float32Array(2649)
 const mask = actionMask(state);                  // Uint8Array(138)
 const next = applyAction(state, action);         // pure: state is cloned
 ```
 
 ### Observation (`src/engine/encode.js`)
 
-`OBS_SIZE = 2645`, derived from the map and constants so it never drifts:
+`OBS_SIZE = 2649`, derived from the map and constants so it never drifts:
 
 | Block | Size | Contents |
 |---|---|---|
 | turn indicator | 5 | current player one-hot |
 | player stats | 20 | trains, score, hand size, ticket count per seat |
 | phase | 5 | draft / main / drawing / tickets / game over |
-| variant | 4 | USA / 1910 / Big Cities / Mega |
+| variant | 4 | USA / 1910 / Big Cities / Mega (ticket set) |
+| player count | 4 | 2–5 players one-hot |
 | globals | 7 | cards drawn, deck/discard size, face-up locos, final round, turn |
 | own hand | 9 | counts per colour + locomotives |
 | own tickets | 760 | 20 slots × (present, points, 36-city multi-hot) |
 | board | 1600 | 100 routes × (owner one-hot 6, colour one-hot 9, length) |
 | face-up row | 45 | 5 slots × 9 card types |
 | pending tickets | 190 | 5 slots × (present, points, 36-city multi-hot) |
+
+Both the **ticket set** (variant) and the **number of players** are explicit
+one-hot model inputs, so one network can be reused across variants and table
+sizes.
 
 Hidden information is **not** encoded: opponents' hands, deck order and the
 ticket deck stay private. This makes the encoding valid for imperfect-information
@@ -183,6 +188,9 @@ const sample = determinize(state, 0, Math.random);    // another consistent worl
 **Double-click `train.html`.** Choose a preset (quick ~10 s, standard ~1 min,
 deep ~5–8 min), then press *Start training*. Everything happens in the page:
 
+- **CPU workers**: by default one worker per logical core; self-play and
+  gradient computation are spread across them and gradients are synchronised
+  every step (effective batch = batch × workers, learning rate scaled mildly),
 - self-play games are generated with the heuristic bot and ε-exploration,
 - every visited state is labelled with the expert heuristic action (DAgger),
 - a 1-hidden-layer MLP with masked policy and `tanh` value heads is trained
@@ -194,8 +202,11 @@ deep ~5–8 min), then press *Start training*. Everything happens in the page:
   by `src/ai/nn.js`.
 
 The browser trainer uses `src/train/mlp.js` (forward/backward/Adam),
-`selfplay-core.js` (games, rewards, evaluation), `trainer.js` (the loop) and
-`model-store.js` (default model persistence).
+`selfplay-core.js` (games, rewards, evaluation), `trainer.js` (sequential loop),
+`parallel-trainer.js` + `worker.js` (multi-core gradient sync), `sample-codec.js`
+(transferable batches) and `model-store.js` (default model persistence).
+Choose **CPU workers → 1** for the single-threaded trainer; **Auto** uses
+`navigator.hardwareConcurrency` workers.
 
 #### Where the new model goes
 
@@ -225,7 +236,7 @@ JSONL:
 
 ```jsonc
 // line 1
-{"type":"meta","obsSize":2645,"actionCount":138,"players":4,"variant":"mega",...}
+{"type":"meta","obsSize":2649,"actionCount":138,"players":4,"variant":"mega",...}
 // each decision
 {"obs":"<base64 float32>","mask":"<base64 uint8>","action":42,
  "player":1,"turn":17,"phase":"main","z":1,"margin":0.63}
@@ -292,7 +303,7 @@ src/engine/
   tickets.js            USA / 1910 / Big Cities / Mega decks + variant rules
   constants.js          colours, deck sizes, scoring table, tensor sizes
   game.js               createGame / applyAction / legalActions / scoring
-  encode.js             2645-float observation + 138-action mask
+  encode.js             2649-float observation + 138-action mask
   scenario.js           save/load, known/unknown scenarios, determinization
 src/ai/
   heuristic.js          baseline bot + rollout policy + ticket-aware planning
@@ -301,7 +312,10 @@ src/ai/
 src/train/
   mlp.js                MLP with manual backprop + Adam, JSON export
   selfplay-core.js      game collection, rewards, seat evaluation
-  trainer.js            async generation/training/evaluation loop
+  trainer.js            single-threaded generation/training/evaluation loop
+  parallel-trainer.js   worker pool, data-parallel gradient sync
+  worker.js             worker entry: self-play, gradients, evaluation
+  sample-codec.js       transferable sample buffers
   model-store.js        IndexedDB/localStorage default-model persistence
   ui.js                 browser trainer controller
 src/ui/                 board renderer, controller, styles, shell

@@ -26,9 +26,9 @@
 
         <label class="full">Preset
           <select id="cfgPreset">
-            <option value="quick">Quick test (~10 s)</option>
-            <option value="standard" selected>Standard (~1 min)</option>
-            <option value="deep">Deep run (~5–8 min)</option>
+            <option value="quick">Quick test (~5 s)</option>
+            <option value="standard" selected>Standard (~15 s)</option>
+            <option value="deep">Deep run (~2 min)</option>
             <option value="custom">Custom</option>
           </select>
         </label>
@@ -56,10 +56,13 @@
               <option>32</option><option>64</option><option selected>96</option><option>128</option>
             </select>
           </label>
-          <label>Batch size
+          <label>Batch / worker
             <select id="cfgBatch">
               <option>16</option><option selected>32</option><option>64</option>
             </select>
+          </label>
+          <label>CPU workers
+            <select id="cfgWorkers"></select>
           </label>
           <label>Learning rate
             <input id="cfgLr" type="number" step="0.0001" min="0.00001" value="0.0015" />
@@ -76,12 +79,15 @@
             </select>
           </label>
           <label>Eval games
-            <input id="cfgEval" type="number" min="2" max="200" value="16" />
+            <input id="cfgEval" type="number" min="2" max="200" value="24" />
           </label>
           <label>Seed
             <input id="cfgSeed" type="number" min="0" value="1234" />
           </label>
         </div>
+
+        <p class="fine" style="margin:2px 0 0">Model inputs include the ticket set and the number
+           of players as one-hot features, so one network can be reused across variants and table sizes.</p>
 
         <div class="actions">
           <button id="startBtn" class="btn gold" type="button">Start training</button>
@@ -100,8 +106,8 @@
           <button id="forgetDefault" class="btn link" type="button" hidden>Forget</button>
         </div>
         <p class="fine">Plays self-play games, labels every visited state with the expert
-           heuristic (DAgger), and trains a small policy/value network. Everything runs
-           locally — no data leaves the page.</p>
+           heuristic (DAgger), and trains a small policy/value network. Auto uses every
+           logical core; pick 1 worker for a single-threaded run. Everything stays local.</p>
       </aside>
 
       <section class="run">
