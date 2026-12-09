@@ -3806,6 +3806,15 @@ function updateStats({ gen, samples, lossP, lossV, accuracy, winRate }) {
 /* Chart                                                               */
 /* ------------------------------------------------------------------ */
 
+function chartLabelStride(count, plotWidth) {
+  if (count <= 1) return 1;
+  const maxLabels = Math.max(2, Math.floor(plotWidth / 72));
+  if (count <= maxLabels) return 1;
+  const needed = Math.ceil(count / maxLabels);
+  const nice = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+  return nice.find((step) => step >= needed) ?? needed;
+}
+
 function drawChart() {
   const canvas = $("chart");
   const ctx = canvas.getContext("2d");
@@ -3883,7 +3892,15 @@ function drawChart() {
 
   ctx.fillStyle = "rgba(152,161,178,.75)";
   ctx.textAlign = "center";
-  history.forEach((h, i) => ctx.fillText(`gen ${h.generation}`, xFor(i), H - 9));
+  const stride = chartLabelStride(n, plotW);
+  let lastLabel = -Infinity;
+  history.forEach((h, i) => {
+    const isLast = i === n - 1;
+    const farEnough = i - lastLabel >= Math.max(2, Math.floor(stride * 0.6));
+    if (i % stride !== 0 && !(isLast && farEnough)) return;
+    ctx.fillText(`gen ${h.generation ?? i + 1}`, xFor(i), H - 9);
+    lastLabel = i;
+  });
 
   ctx.textAlign = "left";
   ctx.fillStyle = "rgba(231,180,76,.75)";
