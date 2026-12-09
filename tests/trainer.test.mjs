@@ -145,6 +145,8 @@ test("generation counts continue across training runs", async () => {
   assert.equal(trainer.history.length, 2);
   assert.equal(trainer.history[0].generation, 11);
   assert.equal(trainer.history[0].runGeneration, 1);
+  assert.equal(trainer.history[0].behavior, "heuristic", "auto starts each run with heuristic self-play");
+  assert.ok(Number.isFinite(trainer.history[0].selfPlayGeneration.avgScore));
   assert.equal(trainer.history[1].generation, 12);
   assert.equal(trainer.generationsTrained, 12);
   assert.equal(done.generationsTrained, 12);

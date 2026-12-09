@@ -270,7 +270,7 @@ input:disabled, select:disabled { opacity: 0.5; }
 
 .selfplay-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin-top: 12px;
 }
@@ -278,8 +278,16 @@ input:disabled, select:disabled { opacity: 0.5; }
 .selfplay-grid b {
   display: block;
   margin-top: 3px;
-  font-size: 18px;
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
+}
+.selfplay-grid b.neg { color: #ff9b9b; }
+
+.selfplay-note {
+  margin: 9px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.45;
 }
 
 .roads {
@@ -357,6 +365,7 @@ input:disabled, select:disabled { opacity: 0.5; }
 
 @media (max-width: 780px) {
   main { grid-template-columns: 1fr; }
+  .selfplay-grid { grid-template-columns: repeat(2, 1fr); }
 }
 
   </style>
@@ -488,10 +497,12 @@ input:disabled, select:disabled { opacity: 0.5; }
             <span class="muted">this run</span>
           </div>
           <div class="selfplay-grid">
-            <div><label>avg points</label><b id="spAvg">—</b></div>
+            <div><label title="Average final points per player across this run. Missed tickets can make this negative.">avg points</label><b id="spAvg">—</b></div>
+            <div><label title="Average final points per player in the most recent generation.">last gen</label><b id="spGen">—</b></div>
             <div><label>cards drawn</label><b id="spDraws">—</b></div>
             <div><label>games</label><b id="spGames">—</b></div>
           </div>
+          <p class="selfplay-note">Final scores include destination-ticket penalties, so they can be negative. “Last gen” is the most recent generation.</p>
           <div class="roads">
             <label>Most popular roads</label>
             <ol id="roadList"><li class="empty">No roads claimed yet.</li></ol>
@@ -2939,11 +2950,13 @@ class SelfPlayTrainer {
         const gen = baseGeneration + runGeneration;
         if (this.stopped) { wasStopped = true; break; }
 
-        const behavior = this.behaviorFor(gen);
+        const behavior = this.behaviorFor(runGeneration);
         H.onStatus?.(`Generation ${gen} · self-play (${behavior})`);
         H.onLog?.(`Generation ${gen} — ${cfg.gamesPerGen} self-play games · behavior ${behavior}`);
 
         const samples = [];
+        let genScoreSum = 0;
+        let genPlayers = 0;
         for (let g = 1; g <= cfg.gamesPerGen; g++) {
           await this.waitIfPaused();
           if (this.stopped) { wasStopped = true; break; }
@@ -2957,6 +2970,8 @@ class SelfPlayTrainer {
           });
           samples.push(...collected);
           mergeSelfPlayStats(this.selfPlay, stats);
+          genScoreSum += stats.scoreSum;
+          genPlayers += stats.players;
           H.onProgress?.({
             phase: "self-play",
             generation: gen,
@@ -3052,6 +3067,10 @@ class SelfPlayTrainer {
             avgScore: this.selfPlay.players ? this.selfPlay.scoreSum / this.selfPlay.players : 0,
             draws: this.selfPlay.draws,
             routeCounts: this.selfPlay.routeCounts.slice(),
+          },
+          selfPlayGeneration: {
+            games: cfg.gamesPerGen,
+            avgScore: genPlayers ? genScoreSum / genPlayers : 0,
           },
         };
         this.generationsTrained = gen;
@@ -3315,7 +3334,7 @@ class ParallelTrainer {
         this.currentGeneration = gen;
 
         const behavior = cfg.behavior === "auto"
-          ? (gen === 1 ? "heuristic" : "mixed")
+          ? (runGeneration === 1 ? "heuristic" : "mixed")
           : cfg.behavior;
         H.onStatus?.(`Generation ${gen} · self-play on ${this.workers.length} workers`);
         H.onLog?.(`Generation ${gen} — ${cfg.gamesPerGen} self-play games · behavior ${behavior}`);
@@ -3345,7 +3364,14 @@ class ParallelTrainer {
         const payloads = await Promise.all(collectTasks);
         if (this.stopped) { wasStopped = true; break; }
 
-        for (const payload of payloads) if (payload?.stats) mergeSelfPlayStats(this.selfPlay, payload.stats);
+        let genScoreSum = 0;
+        let genPlayers = 0;
+        for (const payload of payloads) {
+          if (!payload?.stats) continue;
+          mergeSelfPlayStats(this.selfPlay, payload.stats);
+          genScoreSum += payload.stats.scoreSum;
+          genPlayers += payload.stats.players;
+        }
         const packed = concatPacked(payloads.filter(Boolean).map((p) => p.packed));
         if (packed.n === 0) throw new Error("self-play produced no decisions");
         this.samplesSoFar = packed.n;
@@ -3506,6 +3532,10 @@ class ParallelTrainer {
             avgScore: this.selfPlay.players ? this.selfPlay.scoreSum / this.selfPlay.players : 0,
             draws: this.selfPlay.draws,
             routeCounts: this.selfPlay.routeCounts.slice(),
+          },
+          selfPlayGeneration: {
+            games: cfg.gamesPerGen,
+            avgScore: genPlayers ? genScoreSum / genPlayers : 0,
           },
         };
         this.generationsTrained = gen;
@@ -3992,9 +4022,16 @@ function handleProgress(p) {
   $("elapsed").textContent = fmtTime(p.elapsed ?? Date.now() - startedAt);
 }
 
-function updateSelfPlayStats(sp) {
+function updateSelfPlayStats(sp, gen) {
   if (!sp) return;
-  $("spAvg").textContent = (sp.avgScore ?? 0).toFixed(1);
+  const avg = sp.avgScore ?? 0;
+  $("spAvg").textContent = avg.toFixed(1);
+  $("spAvg").className = avg < 0 ? "neg" : "";
+
+  const genAvg = gen?.avgScore;
+  $("spGen").textContent = genAvg == null ? "—" : genAvg.toFixed(1);
+  $("spGen").className = genAvg != null && genAvg < 0 ? "neg" : "";
+
   $("spDraws").textContent = (sp.draws ?? 0).toLocaleString();
   $("spGames").textContent = (sp.games ?? 0).toLocaleString();
 
@@ -4021,7 +4058,7 @@ function updateSelfPlayStats(sp) {
 function handleGeneration(g) {
   history.push(g);
   drawChart();
-  if (g.selfPlay) updateSelfPlayStats(g.selfPlay);
+  if (g.selfPlay) updateSelfPlayStats(g.selfPlay, g.selfPlayGeneration);
   updateStats({
     gen: g.generation,
     samples: g.samples,
@@ -4097,7 +4134,7 @@ async function start() {
   startedAt = Date.now();
   $("log").textContent = "";
   $("elapsed").textContent = "0s";
-  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin", "spAvg", "spDraws", "spGames"].forEach((id) => {
+  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin", "spAvg", "spGen", "spDraws", "spGames"].forEach((id) => {
     $(id).textContent = "—";
     $(id).className = "";
   });

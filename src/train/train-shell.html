@@ -134,10 +134,12 @@
             <span class="muted">this run</span>
           </div>
           <div class="selfplay-grid">
-            <div><label>avg points</label><b id="spAvg">—</b></div>
+            <div><label title="Average final points per player across this run. Missed tickets can make this negative.">avg points</label><b id="spAvg">—</b></div>
+            <div><label title="Average final points per player in the most recent generation.">last gen</label><b id="spGen">—</b></div>
             <div><label>cards drawn</label><b id="spDraws">—</b></div>
             <div><label>games</label><b id="spGames">—</b></div>
           </div>
+          <p class="selfplay-note">Final scores include destination-ticket penalties, so they can be negative. “Last gen” is the most recent generation.</p>
           <div class="roads">
             <label>Most popular roads</label>
             <ol id="roadList"><li class="empty">No roads claimed yet.</li></ol>

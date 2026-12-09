@@ -261,7 +261,7 @@ input:disabled, select:disabled { opacity: 0.5; }
 
 .selfplay-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   margin-top: 12px;
 }
@@ -269,8 +269,16 @@ input:disabled, select:disabled { opacity: 0.5; }
 .selfplay-grid b {
   display: block;
   margin-top: 3px;
-  font-size: 18px;
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
+}
+.selfplay-grid b.neg { color: #ff9b9b; }
+
+.selfplay-note {
+  margin: 9px 0 0;
+  color: var(--faint);
+  font-size: 10px;
+  line-height: 1.45;
 }
 
 .roads {
@@ -348,4 +356,5 @@ input:disabled, select:disabled { opacity: 0.5; }
 
 @media (max-width: 780px) {
   main { grid-template-columns: 1fr; }
+  .selfplay-grid { grid-template-columns: repeat(2, 1fr); }
 }

@@ -433,9 +433,16 @@ function handleProgress(p) {
   $("elapsed").textContent = fmtTime(p.elapsed ?? Date.now() - startedAt);
 }
 
-function updateSelfPlayStats(sp) {
+function updateSelfPlayStats(sp, gen) {
   if (!sp) return;
-  $("spAvg").textContent = (sp.avgScore ?? 0).toFixed(1);
+  const avg = sp.avgScore ?? 0;
+  $("spAvg").textContent = avg.toFixed(1);
+  $("spAvg").className = avg < 0 ? "neg" : "";
+
+  const genAvg = gen?.avgScore;
+  $("spGen").textContent = genAvg == null ? "—" : genAvg.toFixed(1);
+  $("spGen").className = genAvg != null && genAvg < 0 ? "neg" : "";
+
   $("spDraws").textContent = (sp.draws ?? 0).toLocaleString();
   $("spGames").textContent = (sp.games ?? 0).toLocaleString();
 
@@ -462,7 +469,7 @@ function updateSelfPlayStats(sp) {
 function handleGeneration(g) {
   history.push(g);
   drawChart();
-  if (g.selfPlay) updateSelfPlayStats(g.selfPlay);
+  if (g.selfPlay) updateSelfPlayStats(g.selfPlay, g.selfPlayGeneration);
   updateStats({
     gen: g.generation,
     samples: g.samples,
@@ -538,7 +545,7 @@ async function start() {
   startedAt = Date.now();
   $("log").textContent = "";
   $("elapsed").textContent = "0s";
-  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin", "spAvg", "spDraws", "spGames"].forEach((id) => {
+  ["statGen", "statSamples", "statPLoss", "statVLoss", "statAcc", "statWin", "spAvg", "spGen", "spDraws", "spGames"].forEach((id) => {
     $(id).textContent = "—";
     $(id).className = "";
   });

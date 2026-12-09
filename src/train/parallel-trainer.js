@@ -215,7 +215,7 @@ export class ParallelTrainer {
         this.currentGeneration = gen;
 
         const behavior = cfg.behavior === "auto"
-          ? (gen === 1 ? "heuristic" : "mixed")
+          ? (runGeneration === 1 ? "heuristic" : "mixed")
           : cfg.behavior;
         H.onStatus?.(`Generation ${gen} · self-play on ${this.workers.length} workers`);
         H.onLog?.(`Generation ${gen} — ${cfg.gamesPerGen} self-play games · behavior ${behavior}`);
@@ -245,7 +245,14 @@ export class ParallelTrainer {
         const payloads = await Promise.all(collectTasks);
         if (this.stopped) { wasStopped = true; break; }
 
-        for (const payload of payloads) if (payload?.stats) mergeSelfPlayStats(this.selfPlay, payload.stats);
+        let genScoreSum = 0;
+        let genPlayers = 0;
+        for (const payload of payloads) {
+          if (!payload?.stats) continue;
+          mergeSelfPlayStats(this.selfPlay, payload.stats);
+          genScoreSum += payload.stats.scoreSum;
+          genPlayers += payload.stats.players;
+        }
         const packed = concatPacked(payloads.filter(Boolean).map((p) => p.packed));
         if (packed.n === 0) throw new Error("self-play produced no decisions");
         this.samplesSoFar = packed.n;
@@ -406,6 +413,10 @@ export class ParallelTrainer {
             avgScore: this.selfPlay.players ? this.selfPlay.scoreSum / this.selfPlay.players : 0,
             draws: this.selfPlay.draws,
             routeCounts: this.selfPlay.routeCounts.slice(),
+          },
+          selfPlayGeneration: {
+            games: cfg.gamesPerGen,
+            avgScore: genPlayers ? genScoreSum / genPlayers : 0,
           },
         };
         this.generationsTrained = gen;

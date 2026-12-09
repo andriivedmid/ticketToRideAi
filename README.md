@@ -198,8 +198,9 @@ deep ~5–8 min), then press *Start training*. Everything happens in the page:
 - the current net then plays a seeded match against the heuristic,
 - loss, accuracy, win rate and curves are updated live; you can pause, resume,
   stop, or let all generations finish,
-- a self-play stats panel shows average final points per player, total train
-  cards drawn and the most frequently claimed roads for the whole run,
+- a self-play stats panel shows average final points per player, the latest
+  generation's average, total train cards drawn and the most frequently claimed
+  roads for the whole run (scores include ticket penalties and can be negative),
 - **Download model.json** exports the best generation in the exact format read
   by `src/ai/nn.js`.
 

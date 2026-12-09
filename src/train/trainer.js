@@ -113,11 +113,13 @@ export class SelfPlayTrainer {
         const gen = baseGeneration + runGeneration;
         if (this.stopped) { wasStopped = true; break; }
 
-        const behavior = this.behaviorFor(gen);
+        const behavior = this.behaviorFor(runGeneration);
         H.onStatus?.(`Generation ${gen} · self-play (${behavior})`);
         H.onLog?.(`Generation ${gen} — ${cfg.gamesPerGen} self-play games · behavior ${behavior}`);
 
         const samples = [];
+        let genScoreSum = 0;
+        let genPlayers = 0;
         for (let g = 1; g <= cfg.gamesPerGen; g++) {
           await this.waitIfPaused();
           if (this.stopped) { wasStopped = true; break; }
@@ -131,6 +133,8 @@ export class SelfPlayTrainer {
           });
           samples.push(...collected);
           mergeSelfPlayStats(this.selfPlay, stats);
+          genScoreSum += stats.scoreSum;
+          genPlayers += stats.players;
           H.onProgress?.({
             phase: "self-play",
             generation: gen,
@@ -226,6 +230,10 @@ export class SelfPlayTrainer {
             avgScore: this.selfPlay.players ? this.selfPlay.scoreSum / this.selfPlay.players : 0,
             draws: this.selfPlay.draws,
             routeCounts: this.selfPlay.routeCounts.slice(),
+          },
+          selfPlayGeneration: {
+            games: cfg.gamesPerGen,
+            avgScore: genPlayers ? genScoreSum / genPlayers : 0,
           },
         };
         this.generationsTrained = gen;
