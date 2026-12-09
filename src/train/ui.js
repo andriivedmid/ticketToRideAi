@@ -127,9 +127,11 @@ window.addEventListener("message", (event) => {
 });
 
 function notifyOpener(message) {
-  const target = gameWindow ?? window.opener;
+  const target = (window.parent && window.parent !== window)
+    ? window.parent
+    : (gameWindow ?? window.opener);
   try {
-    if (target && !target.closed) target.postMessage(message, "*");
+    if (target) target.postMessage(message, "*");
   } catch {
     // window may have closed; storage/bundled fallback remains
   }
@@ -578,6 +580,11 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 initWorkerSelect();
+if (window.parent && window.parent !== window) {
+  const back = document.querySelector(".topbar > a");
+  if (back) back.style.display = "none";
+}
+
 applyPreset("standard");
 updateDefaultNote();
 drawChart();

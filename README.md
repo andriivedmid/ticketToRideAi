@@ -212,13 +212,19 @@ Choose **CPU workers → 1** for the single-threaded trainer; **Auto** uses
 
 - **Make default** stores the current best model in the browser (IndexedDB,
   localStorage fallback). Future runs — including after a reload — start from
-  it, and the hidden-size selector locks to that model.
+  it, and the hidden-size selector locks to that model. If the trainer was
+  opened from the game, the new default is also sent straight to the game:
+  **Hard mode switches to it immediately**.
 - **Use file…** loads a downloaded `model.json` and saves it the same way.
 - For a portable, repo-wide default, save the model as `models/default.json`
   and run `npm run build`. It is embedded into `train.html` and used whenever
   the browser has no saved default.
 - **Forget** clears the browser-saved default and falls back to the bundled
   model (or random weights if none).
+- In the game, Hard mode uses the default model when available (priors + value
+  inside MCTS) and falls back to plain MCTS otherwise. The **Train the Hard AI**
+  button opens the trainer in an overlay so saved defaults update the opponent
+  live; **Load AI model file…** imports a downloaded model manually.
 
 So: no manual file placement is needed for the button; browser storage is
 automatic. Use `models/default.json` only if you want the starting model to
@@ -305,6 +311,7 @@ src/engine/
   game.js               createGame / applyAction / legalActions / scoring
   encode.js             2649-float observation + 138-action mask
   scenario.js           save/load, known/unknown scenarios, determinization
+src/ai/hard.js          wraps a trained model as the Hard MCTS opponent
 src/ai/
   heuristic.js          baseline bot + rollout policy + ticket-aware planning
   mcts.js               PUCT search (optional NN priors/value)

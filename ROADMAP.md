@@ -80,9 +80,10 @@ Last updated after the browser self-play trainer.
 - [ ] Bench: current MCTS vs determinized MCTS on fixed scenarios
 
 ### 3. Neural network in the product
-- [ ] Import a downloaded `model.json` into `index.html` and expose it as an opponent ("Neural")
-- [ ] Browser-friendly model loading without `fetch` (build-time inline)
-- [ ] Compare NN policy/value vs heuristic in the UI
+- [x] Hard mode plays the saved default model through MCTS
+- [x] In-game trainer overlay; "Make default" updates the Hard opponent live
+- [x] Manual "Load AI model file…" import and bundled models/default.json
+- [ ] Model selection / arena: compare default, bundled and heuristic AIs
 - [ ] Model card and evaluation numbers per variant
 
 ### 4. Stronger training loop

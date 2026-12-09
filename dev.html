@@ -63,6 +63,19 @@
     <div id="overlayCard" class="overlay-card" role="dialog" aria-modal="true"></div>
   </div>
 
+  <div id="trainOverlay" class="train-overlay hidden">
+    <div class="train-shell">
+      <div class="train-head">
+        <h3>Train the Hard AI</h3>
+        <span class="train-note">New defaults apply to Hard mode immediately.</span>
+        <span class="train-spacer"></span>
+        <a class="btn mini" href="./train.html" target="_blank" rel="opener">Open in tab</a>
+        <button id="closeTrainBtn" class="btn ghost" type="button">Done</button>
+      </div>
+      <iframe id="trainFrame" class="train-iframe" title="Self-play trainer"></iframe>
+    </div>
+  </div>
+
   <script type="module" src="./src/ui/app.js"></script>
 </body>
 </html>

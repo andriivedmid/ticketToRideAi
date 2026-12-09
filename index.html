@@ -665,6 +665,55 @@ button { font: inherit; }
   .score-strip { order: 3; width: 100%; flex-basis: 100%; }
 }
 
+/* ---------------------------------------------------------------- trainer overlay */
+
+.train-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: rgba(8, 10, 14, 0.82);
+  backdrop-filter: blur(8px);
+}
+.train-overlay.hidden { display: none; }
+
+.train-shell {
+  width: min(1500px, 98vw);
+  height: 94vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #353d4d;
+  border-radius: 16px;
+  background: #151821;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.train-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.train-head h3 {
+  margin: 0;
+  font: 600 14px Georgia, serif;
+  letter-spacing: 0.2px;
+}
+.train-note { color: var(--faint); font-size: 11px; }
+.train-spacer { flex: 1; }
+
+.train-iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #101218;
+}
+
   </style>
 </head>
 <body>
@@ -721,6 +770,19 @@ button { font: inherit; }
 
   <div id="overlay" class="overlay hidden">
     <div id="overlayCard" class="overlay-card" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div id="trainOverlay" class="train-overlay hidden">
+    <div class="train-shell">
+      <div class="train-head">
+        <h3>Train the Hard AI</h3>
+        <span class="train-note">New defaults apply to Hard mode immediately.</span>
+        <span class="train-spacer"></span>
+        <a class="btn mini" href="./train.html" target="_blank" rel="opener">Open in tab</a>
+        <button id="closeTrainBtn" class="btn ghost" type="button">Done</button>
+      </div>
+      <iframe id="trainFrame" class="train-iframe" title="Self-play trainer"></iframe>
+    </div>
   </div>
 
   <script>
@@ -3575,7 +3637,7 @@ function clearNeuralModel() {
   updateAIHint();
 }
 
-async function refreshNeuralModel() {
+async function refreshNeuralModel({ keepCurrent = true } = {}) {
   try {
     const saved = await loadDefaultModel();
     if (saved?.model) {
@@ -3600,28 +3662,18 @@ async function refreshNeuralModel() {
     }
   }
 
-  clearNeuralModel();
+  if (!keepCurrent) clearNeuralModel();
   return false;
 }
 
-let trainerWindow = null;
-let trainerPing = 0;
-
 function openTrainer() {
-  const win = window.open("./train.html", "ttr-trainer");
-  if (!win) return;
-  trainerWindow = win;
-  clearInterval(trainerPing);
-  const ping = () => {
-    if (!trainerWindow || trainerWindow.closed) {
-      clearInterval(trainerPing);
-      trainerPing = 0;
-      return;
-    }
-    try { trainerWindow.postMessage({ type: "ttr-game-hello" }, "*"); } catch { /* closed */ }
-  };
-  ping();
-  trainerPing = setInterval(ping, 2500);
+  const frame = el("trainFrame");
+  if (!frame.getAttribute("src")) frame.setAttribute("src", "./train.html");
+  el("trainOverlay").classList.remove("hidden");
+}
+
+function closeTrainer() {
+  el("trainOverlay").classList.add("hidden");
 }
 
 function scheduleModelRefresh() {
@@ -4275,6 +4327,7 @@ el("deckBtn").addEventListener("click", humanDeck);
 el("ticketsBtn").addEventListener("click", humanTickets);
 
 el("stateBtn").addEventListener("click", openStateEditor);
+el("closeTrainBtn").addEventListener("click", closeTrainer);
 
 el("newGameBtn").addEventListener("click", () => {
   aiGeneration++;
@@ -4296,12 +4349,15 @@ window.addEventListener("message", (event) => {
   if (data?.type === "ttr-default-model" && data.model) {
     try {
       applyNeuralModel(data.model, data.meta ?? {}, "training tab");
-      toast("Hard AI updated from the training tab.");
+      saveDefaultModel(data.model, data.meta ?? {}).catch(() => {});
+      toast("Hard AI updated — the new default model is now used by Hard mode.");
     } catch (err) {
       console.warn("Ignored model from training tab:", err.message);
     }
   } else if (data?.type === "ttr-default-cleared") {
-    refreshNeuralModel().catch(() => {});
+    clearDefaultModel().catch(() => {});
+    clearNeuralModel();
+    refreshNeuralModel({ keepCurrent: false }).catch(() => {});
   }
 });
 
@@ -4310,7 +4366,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("focus", scheduleModelRefresh);
 
-modelReady = refreshNeuralModel();
+modelReady = refreshNeuralModel({ keepCurrent: false });
 
 // Boot: allow ?seed=... for reproducible games from the URL.
 const urlSeed = new URLSearchParams(location.search).get("seed");

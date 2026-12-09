@@ -14,7 +14,7 @@ import { boardSvg } from "./board.js";
 import { heuristicAction } from "../ai/heuristic.js";
 import { mctsAction } from "../ai/mcts.js";
 import { createNeuralMcts } from "../ai/hard.js";
-import { loadDefaultModel, saveDefaultModel } from "../train/model-store.js";
+import { clearDefaultModel, loadDefaultModel, saveDefaultModel } from "../train/model-store.js";
 
 const AI_NAMES = ["Ada", "Bessemer", "Casey"];
 
@@ -116,7 +116,7 @@ function clearNeuralModel() {
   updateAIHint();
 }
 
-async function refreshNeuralModel() {
+async function refreshNeuralModel({ keepCurrent = true } = {}) {
   try {
     const saved = await loadDefaultModel();
     if (saved?.model) {
@@ -141,28 +141,18 @@ async function refreshNeuralModel() {
     }
   }
 
-  clearNeuralModel();
+  if (!keepCurrent) clearNeuralModel();
   return false;
 }
 
-let trainerWindow = null;
-let trainerPing = 0;
-
 function openTrainer() {
-  const win = window.open("./train.html", "ttr-trainer");
-  if (!win) return;
-  trainerWindow = win;
-  clearInterval(trainerPing);
-  const ping = () => {
-    if (!trainerWindow || trainerWindow.closed) {
-      clearInterval(trainerPing);
-      trainerPing = 0;
-      return;
-    }
-    try { trainerWindow.postMessage({ type: "ttr-game-hello" }, "*"); } catch { /* closed */ }
-  };
-  ping();
-  trainerPing = setInterval(ping, 2500);
+  const frame = el("trainFrame");
+  if (!frame.getAttribute("src")) frame.setAttribute("src", "./train.html");
+  el("trainOverlay").classList.remove("hidden");
+}
+
+function closeTrainer() {
+  el("trainOverlay").classList.add("hidden");
 }
 
 function scheduleModelRefresh() {
@@ -816,6 +806,7 @@ el("deckBtn").addEventListener("click", humanDeck);
 el("ticketsBtn").addEventListener("click", humanTickets);
 
 el("stateBtn").addEventListener("click", openStateEditor);
+el("closeTrainBtn").addEventListener("click", closeTrainer);
 
 el("newGameBtn").addEventListener("click", () => {
   aiGeneration++;
@@ -837,12 +828,15 @@ window.addEventListener("message", (event) => {
   if (data?.type === "ttr-default-model" && data.model) {
     try {
       applyNeuralModel(data.model, data.meta ?? {}, "training tab");
-      toast("Hard AI updated from the training tab.");
+      saveDefaultModel(data.model, data.meta ?? {}).catch(() => {});
+      toast("Hard AI updated — the new default model is now used by Hard mode.");
     } catch (err) {
       console.warn("Ignored model from training tab:", err.message);
     }
   } else if (data?.type === "ttr-default-cleared") {
-    refreshNeuralModel().catch(() => {});
+    clearDefaultModel().catch(() => {});
+    clearNeuralModel();
+    refreshNeuralModel({ keepCurrent: false }).catch(() => {});
   }
 });
 
@@ -851,7 +845,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("focus", scheduleModelRefresh);
 
-modelReady = refreshNeuralModel();
+modelReady = refreshNeuralModel({ keepCurrent: false });
 
 // Boot: allow ?seed=... for reproducible games from the URL.
 const urlSeed = new URLSearchParams(location.search).get("seed");
